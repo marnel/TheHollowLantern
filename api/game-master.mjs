@@ -2,10 +2,13 @@ import { gameResponse } from '../game-http.mjs';
 import { createGameMasterAuth, isGameMasterPath } from '../gm-auth.mjs';
 import { createRedisStore } from '../gm-store.mjs';
 
-const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-const store = url && token
-  ? createRedisStore({ url, token, environment: process.env.VERCEL_ENV || 'production' })
+const credentials = [
+  { url: process.env.UPSTASH_REDIS_REST_URL, token: process.env.UPSTASH_REDIS_REST_TOKEN },
+  { url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN },
+  { url: process.env.THE_HOLLOW_LANTERN_KV_REST_API_URL, token: process.env.THE_HOLLOW_LANTERN_KV_REST_API_TOKEN },
+].find(({ url, token }) => url && token);
+const store = credentials
+  ? createRedisStore({ ...credentials, environment: process.env.VERCEL_ENV || 'production' })
   : null;
 const auth = createGameMasterAuth({
   password: process.env.HOLLOW_LANTERN_GM_PASSWORD,

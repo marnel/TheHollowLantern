@@ -17,9 +17,16 @@ test('Vercel routes the protected workshop to the function and leaves it out of 
 });
 
 test('The Vercel function handles login, editor assets, playtest and sign-out through Redis', async context => {
-  process.env.HOLLOW_LANTERN_GM_PASSWORD = 'test-only-password';
-  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
-  process.env.UPSTASH_REDIS_REST_TOKEN = 'test-only-token';
+  context.mock.property(process, 'env', {
+    ...process.env,
+    HOLLOW_LANTERN_GM_PASSWORD: 'test-only-password',
+    UPSTASH_REDIS_REST_URL: undefined,
+    UPSTASH_REDIS_REST_TOKEN: undefined,
+    KV_REST_API_URL: undefined,
+    KV_REST_API_TOKEN: undefined,
+    THE_HOLLOW_LANTERN_KV_REST_API_URL: 'https://redis.example',
+    THE_HOLLOW_LANTERN_KV_REST_API_TOKEN: 'test-only-token',
+  });
   const sessions = new Map();
   context.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(url, 'https://redis.example');

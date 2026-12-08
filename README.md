@@ -13,7 +13,7 @@ To play on a phone on the same Wi-Fi network, run `node serve.mjs --host 0.0.0.0
 Import the GitHub repository into Vercel with the project root at the repository root. The checked-in `vercel.json` builds the public game and routes Game Master sign-in, the editor, and playtests to the Node.js function in `api/game-master.mjs`.
 
 1. Add `HOLLOW_LANTERN_GM_PASSWORD` under the project's **Settings → Environment Variables**, scoped to **Production**.
-2. Connect an [Upstash Redis database](https://vercel.com/docs/redis) to the Vercel project for **Production**. The function reads the REST URL and write token supplied by the integration. It accepts `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` or the matching `KV_REST_API_URL` and `KV_REST_API_TOKEN` names.
+2. Connect an [Upstash Redis database](https://vercel.com/docs/redis) to the Vercel project for **Production**. The function reads the REST URL and write token supplied by the integration. It supports the Upstash `UPSTASH_REDIS_REST_*` pair and Vercel's `KV_REST_API_*` pair, including the `THE_HOLLOW_LANTERN_` prefix used by this project's connection.
 3. Redeploy and open **Settings → Game Master** on the production site. Players can use the game before editor credentials are set up.
 
 Redis holds editor sessions and sign-in attempt counts across function instances. Drafts and player saves are still browser-local. Use **Export draft** on the old site address and **Import draft** on the new one to move a draft.
