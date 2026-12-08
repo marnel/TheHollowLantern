@@ -168,7 +168,7 @@ function renderDialog() {
       <p>Use the on-screen choices or press the number beside a choice.</p>
       <div class="settings-actions">
         <button class="primary" data-reset>Restart chapter</button>
-        <a class="gm-link" href="./gm.html">Game Master</a>
+        <a class="gm-link" href="./gm.html?unlock=1">Game Master</a>
       </div>`;
   } else {
     title.textContent = 'Start over?';
@@ -282,7 +282,7 @@ document.addEventListener('keydown', event => {
 
 if (previewRequested && !playtest) {
   document.querySelector('.game-grid').innerHTML =
-    '<section class="panel"><h1>Playtest unavailable</h1><p>Open Game Master and start a playtest from a scene.</p><a class="gm-link" href="./gm.html">Game Master</a></section>';
+    '<section class="panel"><h1>Playtest unavailable</h1><p>Open Game Master and start a playtest from a scene.</p><a class="gm-link" href="./gm.html?unlock=1">Game Master</a></section>';
 } else {
   draw();
 }

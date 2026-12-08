@@ -86,9 +86,10 @@ export function createGameMasterAuth({ password, secureCookie = false }) {
     const path = url.pathname;
     const editor = path === '/gm.html';
     const logout = path === '/gm-logout';
-    const editorAsset = path === '/gm.css' || path === '/game/gm.mjs';
+    const session = path === '/gm-session';
+    const editorAsset = path === '/gm.css' || path === '/game/gm.mjs' || path === '/game/gm-entry.mjs';
     const preview = ['/', '/index.html'].includes(path) && url.searchParams.has('playtest');
-    if (!editor && !logout && !editorAsset && !preview) return false;
+    if (!editor && !logout && !session && !editorAsset && !preview) return false;
 
     if (request.method === 'POST' && (editor || logout)) {
       if (request.headers['sec-fetch-site'] === 'cross-site') {
@@ -137,6 +138,15 @@ export function createGameMasterAuth({ password, secureCookie = false }) {
 
     if (!['GET', 'HEAD'].includes(request.method) || logout) {
       reply(request, response, 405, { Allow: logout ? 'POST' : editor ? 'GET, HEAD, POST' : 'GET, HEAD' });
+      return true;
+    }
+    if (session) {
+      if (authenticated(request)) reply(request, response, 204, { 'X-Hollow-Lantern-Session': 'active' });
+      else reply(request, response, 401, {});
+      return true;
+    }
+    if (editor && url.searchParams.has('unlock')) {
+      passwordPage(request, response, configured ? 200 : 503, configured ? '' : unavailable, configured);
       return true;
     }
     if (authenticated(request)) {

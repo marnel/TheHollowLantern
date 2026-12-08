@@ -21,6 +21,7 @@ const files = new Map([
   ['/assets/vesper-hollow.jpg', 'image/jpeg'],
   ['/game/app.mjs', 'text/javascript; charset=utf-8'],
   ['/game/draft.mjs', 'text/javascript; charset=utf-8'],
+  ['/game/gm-entry.mjs', 'text/javascript; charset=utf-8'],
   ['/game/gm.mjs', 'text/javascript; charset=utf-8'],
   ['/game/engine.mjs', 'text/javascript; charset=utf-8'],
   ['/game/story.mjs', 'text/javascript; charset=utf-8'],

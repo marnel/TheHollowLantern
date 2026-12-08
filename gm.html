@@ -7,9 +7,16 @@
   <title>Game Master · The Hollow Lantern</title>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./gm.css">
-  <script type="module" src="./game/gm.mjs"></script>
+  <script type="module" src="./game/gm-entry.mjs"></script>
 </head>
 <body>
+  <main class="panel gm-login" id="gm-unavailable">
+    <p class="eyebrow">THE HOLLOW LANTERN</p>
+    <h1>Game Master is locked</h1>
+    <p>Open the game through its password-enabled server, then sign in from Settings.</p>
+    <a class="gm-link" href="./index.html">Back to game</a>
+  </main>
+  <div id="gm-workspace" hidden>
   <a class="skip" href="#composition">Skip to scene editor</a>
   <header class="masthead">
     <div class="mast-inner gm-header">
@@ -63,5 +70,6 @@
     <div class="dialog-head"><h2 id="playtest-title">Playtest scene</h2><form method="dialog"><button type="submit" class="close" aria-label="Close">×</button></form></div>
     <div id="playtest-options"></div>
   </dialog>
+  </div>
 </body>
 </html>

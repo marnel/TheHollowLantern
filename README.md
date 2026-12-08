@@ -37,7 +37,7 @@ try {
 }
 ```
 
-Open **Settings → Game Master** and sign in. Without a configured password the workshop is locked, and players can still use the game. Sessions last eight hours or until sign-out or server restart. Use the local loopback address when entering the password on the same computer. If you host the editor remotely, serve it through HTTPS and set `HOLLOW_LANTERN_GM_SECURE_COOKIE=1`. Drafts still live in the browser's local storage, so use a separate browser profile if you share the computer and want to keep drafts private.
+Open **Settings → Game Master** and enter your password each time you enter from Settings. Refreshing the editor and returning from a playtest reuse the current sign-in. Sessions last eight hours or until sign-out or server restart. The workshop needs the password-enabled server, and a static preview can still serve the playable game. Use the local loopback address when entering the password on the same computer. If you host the editor remotely, serve it through HTTPS and set `HOLLOW_LANTERN_GM_SECURE_COOKIE=1`. Drafts still live in the browser's local storage, so use a separate browser profile if you share the computer and want to keep drafts private.
 
 Choose an existing scene or click **Add scene**. Write the prose, then add choices and select their destinations. Use **Story clues** to create discoveries with journal entries, then set which choices grant or require them. Scenes can also act as shops, dice tables, or chapter endings. The built-in bellwarden fight uses its original combat controls and outcomes.
 
