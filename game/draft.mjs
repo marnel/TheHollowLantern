@@ -1,10 +1,12 @@
 import { storyEffects, storyFlags } from './engine.mjs';
-import { clues, goods, scenes } from './story.mjs';
+import * as bundledStory from './story.mjs';
+import { addLanternPrototype } from './lantern.mjs';
 
+const { chapterVersion = 1, clues, goods, scenes } = bundledStory;
 export const draftKey = 'hollow-lantern.draft.v1';
 export const previewKey = 'hollow-lantern.preview.v1';
 export const liveStoryCacheKey = 'hollow-lantern.live-story.v1';
-export const moods = { town: 'Town', river: 'River', tower: 'Tower', dawn: 'Dawn' };
+export const moods = { town: 'Town', river: 'River', tower: 'Tower', dawn: 'Dawn', echo: 'Lantern echo' };
 export const encounters = { shop: 'Merchant shop', dice: 'Dice table', combat: 'Bellwarden fight' };
 const idPattern = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -13,7 +15,7 @@ export function isStoryRevision(value) {
 }
 
 export function createDraft() {
-  return { version: 1, scenes: structuredClone(scenes), clues: structuredClone(clues) };
+  return addLanternPrototype({ version: chapterVersion, scenes: structuredClone(scenes), clues: structuredClone(clues) });
 }
 
 export function decodeDraft(raw) {
@@ -21,7 +23,7 @@ export function decodeDraft(raw) {
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   const optionalText = value => value === undefined || typeof value === 'string';
   const choiceKeys = ['label', 'detail', 'glyph', 'to', 'action', 'requires', 'grant'];
-  if (draft?.version !== 1 || !object(draft.scenes) || !Object.hasOwn(draft.scenes, 'gate') || !object(draft.clues)
+  if (![1, 2].includes(draft?.version) || !object(draft.scenes) || !Object.hasOwn(draft.scenes, 'gate') || !object(draft.clues)
     || (draft.baseRevision !== undefined && !isStoryRevision(draft.baseRevision))
     || !Object.entries(draft.scenes).every(([id, scene]) => idPattern.test(id) && object(scene)
       && ['title', 'place', 'mood'].every(key => typeof scene[key] === 'string')
@@ -30,10 +32,12 @@ export function decodeDraft(raw) {
       && (scene.choices === undefined || (Array.isArray(scene.choices) && scene.choices.every(choice =>
         object(choice) && typeof choice.label === 'string' && choiceKeys.every(key => optionalText(choice[key]))))))
     || !Object.entries(draft.clues).every(([id, clue]) => idPattern.test(id) && !Object.hasOwn(storyFlags, id)
-      && object(clue) && typeof clue.name === 'string' && optionalText(clue.journal))) {
+      && object(clue) && typeof clue.name === 'string' && optionalText(clue.journal)
+      && (clue.sources === undefined || (Array.isArray(clue.sources) && clue.sources.length === 2
+        && clue.sources.every(id => typeof id === 'string' && (id === '' || idPattern.test(id))))))) {
     throw new Error('Choose a valid Hollow Lantern draft JSON file.');
   }
-  return draft;
+  return addLanternPrototype(draft);
 }
 
 export function decodeLiveStory(raw) {
@@ -75,6 +79,10 @@ export function checkDraft(draft) {
 
   for (const [id, clue] of Object.entries(clues)) {
     if (!clue.name.trim()) report(`Clue “${id}” needs a name.`);
+    if (clue.sources && (new Set(clue.sources).size !== 2
+      || clue.sources.some(source => source === id || !Object.hasOwn(clues, source)))) {
+      report(`Deduction “${clue.name.trim() || id}” needs two different evidence clues.`);
+    }
   }
   for (const [id, scene] of Object.entries(scenes)) {
     if (!scene.title.trim() || !scene.place.trim()) report('Enter a scene title and location.', id);
@@ -121,5 +129,5 @@ export function checkDraft(draft) {
 }
 
 export function storyModule(draft) {
-  return `export const goods = ${JSON.stringify(goods, null, 2)};\n\nexport const clues = ${JSON.stringify(draft.clues, null, 2)};\n\nexport const scenes = ${JSON.stringify(draft.scenes, null, 2)};\n`;
+  return `export const chapterVersion = ${draft.version};\n\nexport const goods = ${JSON.stringify(goods, null, 2)};\n\nexport const clues = ${JSON.stringify(draft.clues, null, 2)};\n\nexport const scenes = ${JSON.stringify(draft.scenes, null, 2)};\n`;
 }

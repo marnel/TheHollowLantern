@@ -201,12 +201,18 @@ function updateEndingControls(scene) {
 }
 
 function renderClues() {
-  clueList.innerHTML = Object.entries(draft.clues).map(([id, clue]) => `<fieldset class="choice-editor-card" data-clue="${id}">
+  clueList.innerHTML = Object.entries(draft.clues).map(([id, clue]) => {
+    const otherClues = Object.fromEntries(Object.entries(draft.clues)
+      .filter(([candidate]) => candidate !== id).map(([candidate, entry]) => [candidate, entry.name.trim() || candidate]));
+    return `<fieldset class="choice-editor-card" data-clue="${id}">
     <legend>${id}</legend><div class="editor-fields">
       <label>Clue name <input data-clue-field="name" value="${escape(clue.name)}"></label>
       <label>Journal entry <textarea data-clue-field="journal" rows="2">\n${escape(clue.journal ?? '')}</textarea></label>
+      <label>First evidence clue <select data-clue-source="0">${options(otherClues, clue.sources?.[0] ?? '', 'None')}</select></label>
+      <label>Second evidence clue <select data-clue-source="1">${options(otherClues, clue.sources?.[1] ?? '', 'None')}</select></label>
     </div><button type="button" class="gm-secondary danger" data-remove-clue>Remove clue</button>
-  </fieldset>`).join('');
+  </fieldset>`;
+  }).join('');
 }
 
 function renderIssues(issues = checkDraft(draft)) {
@@ -257,7 +263,7 @@ function download(name, content, type) {
 $('#scene-search').addEventListener('input', renderScenes);
 document.addEventListener('input', event => {
   const target = event.target;
-  const { field, choiceField, clueField } = target.dataset;
+  const { field, choiceField, clueField, clueSource } = target.dataset;
   const scene = draft.scenes[selected];
   if (field) {
     scene[field] = field === 'paragraphs' ? target.value.split(/\r?\n[ \t]*\r?\n/) : field === 'end' ? target.checked : target.value;
@@ -276,6 +282,10 @@ document.addEventListener('input', event => {
     if (choiceField === 'action' && target.value === 'beginFight') choice.to = '';
   } else if (clueField) {
     draft.clues[target.closest('[data-clue]').dataset.clue][clueField] = target.value;
+  } else if (clueSource !== undefined) {
+    const clue = draft.clues[target.closest('[data-clue]').dataset.clue];
+    (clue.sources ??= ['', ''])[Number(clueSource)] = target.value;
+    if (!clue.sources.some(Boolean)) delete clue.sources;
   } else return;
   saveDraft();
   renderIssues();

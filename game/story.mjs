@@ -4,6 +4,7 @@ export const goods = {
 };
 
 export const clues = {};
+export const chapterVersion = 1;
 
 // Scene choices may point to another scene or dispatch a named game command.
 export const scenes = {

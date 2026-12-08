@@ -56,6 +56,8 @@ Choose an existing scene or click **Add scene**. Write the prose, then add choic
 
 The workshop autosaves one draft per browser and site address. Select **Publish story** to validate the draft and make it live. On Vercel the published story stays in Redis across deployments. The local server keeps publications until it restarts. Players see the latest publication when they open or reload the game. A player whose saved scene was removed resumes at the opening with their supplies and discoveries.
 
+On Lantern Row, the lantern can show a memory of an earlier night. Pair the memory with Oona's ledger entry in the journal to open a conversation at the dice table. In Game Master, set a clue's two evidence sources to define a deduction and use the resulting clue as a choice requirement.
+
 Use **Load live story** to start from the currently published version. The server rejects a publish if someone else published after the draft was started. Export your edits before loading the newer story if you need to keep both. **Export draft** and **Import draft** work as portable backups. **Export game story** is still available for updating the bundled chapter used by static installs.
 
 `game/draft.mjs` handles draft validation and export, while `game/gm.mjs` handles the editor. The playtest runs through the same browser renderer and rules as the game. To add a new type of encounter, define its rules in the engine and render its controls in the browser module.

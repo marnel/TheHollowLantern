@@ -78,6 +78,9 @@ nav button[aria-current] { color: #e0cbff; background: #2e223e; border-color: #4
 .scene-hero.river::before { background-position: center 83%; }
 .scene-hero.tower::before { background-position: right 33%; background-size: max(120%, 680px) auto; }
 .scene-hero.dawn::before { filter: sepia(.16) brightness(1.25); }
+.scene-hero.echo::before { filter: sepia(.55) saturate(.85) brightness(.9); }
+.scene-hero.echo::after { background: radial-gradient(ellipse at 60% 15%, #f4b75637, transparent 65%), linear-gradient(0deg, #211628 4%, transparent 88%); }
+.scene-hero.echo .location { color: #ffdfa4; border-color: #d69a527b; background: #2d1e18; }
 .scene-hero::after { background: linear-gradient(0deg, #130f1cf5 0%, #1a142879 33%, transparent 75%), linear-gradient(90deg, #1913215e, transparent 70%); }
 .hero-text { padding: 27px clamp(20px, 4vw, 39px) 29px; }
 .location { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid #a88acd74; border-radius: 4px; background: #251a32da; color: #e3ceff; font-size: .69rem; text-transform: uppercase; font-weight: 750; letter-spacing: .12em; }
@@ -159,6 +162,16 @@ dialog::backdrop { background: #0b0813bf; }
 .close { width: 44px; height: 44px; background: #282035; border: 1px solid #4b385e; border-radius: 8px; font-size: 1.3rem; }
 #dialog-body p { color: var(--body); line-height: 1.5; margin-bottom: 10px; }
 .journal-entry { border-left: 2px solid #725593; padding: 3px 11px; }
+#evidence-form { margin-bottom: 17px; }
+#evidence-form fieldset { margin: 0; border: 1px solid #463950; border-radius: 9px; padding: 10px 12px; min-width: 0; }
+#evidence-form legend { padding-inline: 5px; color: var(--violet); font-weight: 680; }
+.evidence-option { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; padding: 9px 0; min-height: 44px; border-top: 1px solid var(--line); }
+.evidence-option input { width: 17px; height: 17px; margin: 3px 0; accent-color: #a780d5; }
+.evidence-option strong, .evidence-option span > span { display: block; }
+.evidence-option span > span { color: var(--quiet); font-size: .875rem; margin-top: 3px; line-height: 1.4; }
+#evidence-form .primary { margin-top: 6px; }
+#evidence-form #evidence-feedback { margin: 8px 0 0; }
+#dialog-body .evidence-result { color: #edd4ff; border-left: 2px solid var(--violet); background: #292036; padding: 9px 12px; }
 .inventory-item { border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; }
 #dialog-body .inventory-item p { margin: 4px 0 0; }
 #dialog-body .inventory-coins { color: #edbd74; }

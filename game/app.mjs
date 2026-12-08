@@ -1,6 +1,6 @@
-import { advance, attackIntent, availableCombatMoves, choicesFor, decodeSave, limits, newGame, saveKey } from './engine.mjs';
-import { clues, goods, scenes } from './story.mjs';
-import { checkDraft, clueLabels, decodeDraft, decodeLiveStory, liveStoryCacheKey, moods, previewKey, readLiveStory } from './draft.mjs';
+import { advance, attackIntent, availableCombatMoves, choicesFor, decodeSave, knowsClue, limits, newGame, saveKey } from './engine.mjs';
+import { goods } from './story.mjs';
+import { checkDraft, clueLabels, createDraft, decodeDraft, decodeLiveStory, liveStoryCacheKey, moods, previewKey, readLiveStory } from './draft.mjs';
 import { animateBattleTurn, renderBattlefield } from './battle.mjs';
 
 const story = document.querySelector('#story');
@@ -57,11 +57,12 @@ if (!previewRequested) {
     }
   }
 }
-const activeScenes = playtest?.draft.scenes ?? liveStory?.draft.scenes ?? scenes;
-const activeClues = playtest?.draft.clues ?? liveStory?.draft.clues ?? clues;
+const activeDraft = playtest?.draft ?? liveStory?.draft ?? createDraft();
+const { scenes: activeScenes, clues: activeClues } = activeDraft;
 let state = freshState();
 let popup = '';
 let chapterMessage = '';
+let chapterClueFound = false;
 let largeType = false;
 let autosavePaused = false;
 let resolvingBattle = false;
@@ -170,12 +171,13 @@ function renderStory() {
   const scene = activeScenes[state.scene];
   const choices = choicesFor(state, activeScenes);
   story.innerHTML = `<header class="scene-hero ${Object.hasOwn(moods, scene.mood) ? scene.mood : 'town'}${scene.encounter === 'combat' ? ' battle-scene-hero' : ''}">
-    <div class="hero-text"><div class="location"><span aria-hidden="true">⌖</span> ${escape(scene.place)}</div>
+    <div class="hero-text"><div class="location"><span aria-hidden="true">${scene.mood === 'echo' ? '✦' : '⌖'}</span> ${scene.mood === 'echo' ? 'Lantern echo · ' : ''}${escape(scene.place)}</div>
     <h1 id="scene-title" tabindex="-1">${escape(scene.title)}</h1></div></header>
     <div class="scene-body">
       <div class="prose">${scene.paragraphs.map(paragraph => `<p>${escape(paragraph)}</p>`).join('')}</div>
       ${encounter(scene)}
       ${chapterMessage && !['combat', 'dice'].includes(scene.encounter) ? `<p class="feedback">${escape(chapterMessage)}</p>` : ''}
+      ${chapterClueFound ? '<button type="button" class="gm-link" data-open-evidence>Open journal</button>' : ''}
       ${choices.length ? `<section class="choice-list" aria-labelledby="choice-heading"><h2 id="choice-heading" class="eyebrow">WHAT DO YOU DO?</h2>
         ${choices.map((choice, index) => actionTile(choice, `choice-${index}`, `data-choice="${index}"`, index < 9 ? index + 1 : null)).join('')}</section>` : ''}
       ${scene.end ? '<div class="chapter-end"><p>End of Chapter One</p><button class="primary" data-reset>Play another path</button></div>' : ''}
@@ -186,7 +188,8 @@ function renderDialog() {
   const title = document.querySelector('#dialog-title');
   if (popup === 'journal') {
     title.textContent = 'Journal';
-    dialogBody.innerHTML = `<p class="journal-entry">I heard Mara call to me from the bridge at Vesper Hollow.</p>
+    dialogBody.innerHTML = `${evidenceForm()}
+      <p class="journal-entry">I heard Mara call to me from the bridge at Vesper Hollow.</p>
       ${state.journal.map(entry => `<p class="journal-entry">${escape(entry)}</p>`).join('')}`;
   } else if (popup === 'inventory') {
     title.textContent = 'Inventory';
@@ -211,6 +214,27 @@ function renderDialog() {
       ? '<p>Restart with the same starting scene and clues.</p><button class="primary" data-confirm-reset>Restart playtest</button>'
       : '<p>Starting over replaces this browser’s current save.</p><button class="primary" data-confirm-reset>Start a new game</button>';
   }
+}
+
+function evidenceForm() {
+  const writtenClues = Object.entries(activeClues);
+  const available = writtenClues.filter(([id]) => knowsClue(state, id));
+  const pending = writtenClues.some(([id, clue]) => clue.sources && !knowsClue(state, id));
+  const feedback = chapterMessage.startsWith('Evidence connected.') ? escape(chapterMessage) : '';
+  if (!available.length) return '';
+  return `${feedback ? `<p class="evidence-result" tabindex="-1">${feedback}</p>` : ''}
+    ${pending ? `<form id="evidence-form">
+      <fieldset>
+        <legend>Connect evidence</legend>
+        <p>${available.length < 2 ? 'Find another clue to make a connection.' : 'Choose two clues that tell you something together.'}</p>
+        ${available.map(([id, clue]) => `<label class="evidence-option">
+          <input type="checkbox" name="evidence" value="${escape(id)}">
+          <span><strong>${escape(clue.name)}</strong>${clue.journal ? `<span>${escape(clue.journal)}</span>` : ''}</span>
+        </label>`).join('')}
+        <button type="submit" class="primary" disabled>Connect clues</button>
+        <p id="evidence-feedback" role="status" hidden></p>
+      </fieldset>
+    </form>` : ''}`;
 }
 
 function canHeal() {
@@ -251,6 +275,7 @@ async function dispatch(event, buttonId) {
   if (state === result.state) return;
   state = result.state;
   chapterMessage = result.message;
+  chapterClueFound = Boolean(result.foundClue);
   save();
   if (result.combat) {
     resolvingBattle = true;
@@ -292,6 +317,7 @@ document.addEventListener('click', event => {
     if (overlay.open) overlay.close();
     focusScene();
   } else if (view) showDialog(view);
+  else if (button.hasAttribute('data-open-evidence')) showDialog('journal');
   else if (button.id === 'open-settings') showDialog('settings');
   else if (choice !== undefined) dispatch({ type: 'choose', index: Number(choice) }, button.id);
   else if (buy) dispatch({ type: 'buy', item: buy }, button.id);
@@ -304,6 +330,7 @@ document.addEventListener('click', event => {
     state = freshState();
     autosavePaused = false;
     chapterMessage = '';
+    chapterClueFound = false;
     save();
     draw();
     focusScene();
@@ -311,6 +338,14 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('change', event => {
+  if (event.target.name === 'evidence') {
+    const form = event.target.form;
+    const selected = form.querySelectorAll('input:checked').length;
+    for (const input of form.querySelectorAll('input:not(:checked)')) input.disabled = selected === 2;
+    form.querySelector('button').disabled = selected !== 2;
+    form.querySelector('#evidence-feedback').hidden = true;
+    return;
+  }
   if (event.target.id !== 'large-type') return;
   largeType = event.target.checked;
   document.documentElement.classList.toggle('large-type', largeType);
@@ -318,6 +353,20 @@ document.addEventListener('change', event => {
     localStorage.setItem('hollow-lantern.large-type', String(largeType));
   } catch {
     announcer.textContent = 'Text size changed for this session.';
+  }
+});
+
+overlay.addEventListener('submit', async event => {
+  if (event.target.id !== 'evidence-form') return;
+  event.preventDefault();
+  const previous = state;
+  await dispatch({ type: 'connect', evidence: new FormData(event.target).getAll('evidence') });
+  if (state === previous) {
+    const feedback = event.target.querySelector('#evidence-feedback');
+    feedback.textContent = 'These clues don’t form a clear connection yet.';
+    feedback.hidden = false;
+  } else {
+    dialogBody.querySelector('.evidence-result')?.focus();
   }
 });
 

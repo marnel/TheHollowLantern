@@ -41,7 +41,11 @@ export function decodeSave(raw, story = scenes) {
 
 export function choicesFor(state, story = scenes) {
   return (story[state.scene].choices ?? []).filter(choice =>
-    !choice.requires || (Object.hasOwn(state.flags, choice.requires) && state.flags[choice.requires]));
+    !choice.requires || knowsClue(state, choice.requires));
+}
+
+export function knowsClue(state, id) {
+  return Object.hasOwn(state.flags, id) && state.flags[id];
 }
 
 export function attackIntent(turn) {
@@ -157,6 +161,7 @@ function fightTurn(state, move) {
 export function advance(current, event, random = Math.random, story = scenes, storyClues = clues) {
   const state = structuredClone(current);
   let message = '';
+  let foundClue = false;
   const reject = () => ({ state: current, message: '' });
   switch (event.type) {
     case 'choose': {
@@ -165,9 +170,22 @@ export function advance(current, event, random = Math.random, story = scenes, st
       if (choice.action) choiceActions[choice.action](state);
       if (choice.grant && Object.hasOwn(storyClues, choice.grant)) {
         const clue = storyClues[choice.grant];
+        foundClue = !knowsClue(state, choice.grant);
         record(state, choice.grant, clue.journal || clue.name);
+        if (foundClue) message = `Clue recorded. ${clue.name}`;
       }
       if (choice.to) state.scene = choice.to;
+      break;
+    }
+    case 'connect': {
+      if (!Array.isArray(event.evidence) || event.evidence.length !== 2 || new Set(event.evidence).size !== 2
+        || !event.evidence.every(id => Object.hasOwn(storyClues, id) && knowsClue(state, id))) return reject();
+      const match = Object.entries(storyClues).find(([id, clue]) =>
+        !knowsClue(state, id) && clue.sources?.every(source => event.evidence.includes(source)));
+      if (!match) return reject();
+      const [id, clue] = match;
+      record(state, id, clue.journal || clue.name);
+      message = `Evidence connected. ${clue.journal || clue.name}`;
       break;
     }
     case 'buy': {
@@ -200,5 +218,5 @@ export function advance(current, event, random = Math.random, story = scenes, st
     default:
       return reject();
   }
-  return { state, message };
+  return { state, message, foundClue };
 }

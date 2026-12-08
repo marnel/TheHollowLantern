@@ -26,7 +26,10 @@ export async function storyResponse(request, path, store) {
   if (path === storyPath && ['GET', 'HEAD'].includes(request.method)) {
     try {
       if (!store) throw new Error('Story storage is unavailable');
-      const current = await store.readStory() ?? { revision: null, publishedAt: null, draft: createDraft() };
+      const saved = await store.readStory();
+      const current = saved
+        ? { ...saved, draft: decodeDraft(JSON.stringify(saved.draft)) }
+        : { revision: null, publishedAt: null, draft: createDraft() };
       return request.method === 'HEAD' ? new Response(null, { headers: { ...noStore, 'Content-Type': 'application/json' } }) : json(current);
     } catch {
       return json({ error: 'The live story is temporarily unavailable.' }, 503);

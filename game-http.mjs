@@ -15,6 +15,7 @@ export const publicFiles = new Map([
   ['/game/battle.mjs', 'text/javascript; charset=utf-8'],
   ['/game/draft.mjs', 'text/javascript; charset=utf-8'],
   ['/game/engine.mjs', 'text/javascript; charset=utf-8'],
+  ['/game/lantern.mjs', 'text/javascript; charset=utf-8'],
   ['/game/story.mjs', 'text/javascript; charset=utf-8'],
 ]);
 const files = new Map([
