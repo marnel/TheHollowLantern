@@ -17,10 +17,10 @@ export function newGame(scene = 'gate', flags = []) {
   return state;
 }
 
-export function decodeSave(raw) {
+export function decodeSave(raw, story = scenes) {
   const state = JSON.parse(raw);
   const inRange = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
-  if (state?.version !== 1 || !Object.hasOwn(scenes, state.scene)
+  if (state?.version !== 1 || typeof state.scene !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(state.scene)
     || !inRange(state.health, limits.health) || !inRange(state.mana, limits.mana)
     || !inRange(state.coins, Number.MAX_SAFE_INTEGER)
     || !Object.keys(goods).every(item => inRange(state.items?.[item], Number.MAX_SAFE_INTEGER))
@@ -31,6 +31,9 @@ export function decodeSave(raw) {
     || (state.dice !== null && (!Array.isArray(state.dice) || state.dice.length !== 2
       || !state.dice.every(die => inRange(die, 6) && die >= 1)))) {
     throw new Error('Invalid game save');
+  }
+  if (!Object.hasOwn(story, state.scene)) {
+    return { ...state, scene: 'gate', health: state.health || limits.health, fight: null, dice: null };
   }
   return state;
 }

@@ -36,12 +36,15 @@
       <div><div class="chapter-line"><span class="chapter-label">CHAPTER ONE</span><span class="divider"></span><span>THE TOWN THAT FORGOT</span></div>
         <h1>Story workshop</h1>
         <p>Write, connect, and playtest scenes in your browser draft.</p>
+        <p id="live-status" role="status">Checking the live story…</p>
       </div>
       <div class="studio-actions">
         <button type="button" class="gm-secondary" id="import-button">Import draft</button>
         <input type="file" id="import-file" accept=".json,application/json" hidden>
         <button type="button" class="gm-secondary" id="export-draft">Export draft</button>
-        <button type="button" class="primary" id="export-story">Export game story</button>
+        <button type="button" class="gm-secondary" id="export-story">Export game story</button>
+        <button type="button" class="gm-secondary" id="load-live">Load live story</button>
+        <button type="button" class="primary" id="publish-story">Publish story</button>
       </div>
     </div>
     <p id="workshop-message" class="workshop-message" role="status" hidden></p>
@@ -69,6 +72,12 @@
   <dialog id="playtest-dialog" aria-labelledby="playtest-title">
     <div class="dialog-head"><h2 id="playtest-title">Playtest scene</h2><form method="dialog"><button type="submit" class="close" aria-label="Close">×</button></form></div>
     <div id="playtest-options"></div>
+  </dialog>
+  <dialog id="publish-dialog" aria-labelledby="publish-title">
+    <div class="dialog-head"><h2 id="publish-title">Publish story?</h2><form method="dialog"><button type="submit" class="close" aria-label="Close">×</button></form></div>
+    <p>Players will see this version the next time they open or reload the game.</p>
+    <p id="publish-message" role="status" hidden></p>
+    <form id="publish-form"><button type="submit" class="primary">Publish to live game</button></form>
   </dialog>
   </div>
 </body>

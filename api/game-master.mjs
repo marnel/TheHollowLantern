@@ -1,6 +1,7 @@
 import { gameResponse } from '../game-http.mjs';
 import { createGameMasterAuth, isGameMasterPath } from '../gm-auth.mjs';
 import { createRedisStore } from '../gm-store.mjs';
+import { storyPath } from '../story-publishing.mjs';
 
 const credentials = [
   { url: process.env.UPSTASH_REDIS_REST_URL, token: process.env.UPSTASH_REDIS_REST_TOKEN },
@@ -21,9 +22,10 @@ export default {
   fetch(request) {
     const route = new URL(request.url);
     // Vercel can pass the rewritten API URL to the function, so carry the original path in the rewrite.
-    const path = isGameMasterPath(route.pathname) ? route.pathname : route.searchParams.get('_lantern_path');
-    if (!isGameMasterPath(path)) return new Response('Not found', { status: 404 });
+    const allowed = path => isGameMasterPath(path) || path === storyPath;
+    const path = allowed(route.pathname) ? route.pathname : route.searchParams.get('_lantern_path');
+    if (!allowed(path)) return new Response('Not found', { status: 404 });
     route.pathname = path;
-    return gameResponse(request, auth, route, request.headers.get('x-vercel-forwarded-for') || 'unknown');
+    return gameResponse(request, auth, route, request.headers.get('x-vercel-forwarded-for') || 'unknown', store);
   },
 };

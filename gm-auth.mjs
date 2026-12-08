@@ -57,7 +57,7 @@ async function readPassword(request) {
 }
 
 export function isGameMasterPath(path) {
-  return ['/gm.html', '/gm-playtest', '/gm-session', '/gm-logout', '/gm.css', '/game/gm.mjs', '/game/gm-entry.mjs'].includes(path);
+  return ['/gm.html', '/gm-playtest', '/gm-session', '/gm-logout', '/gm-publish', '/gm.css', '/game/gm.mjs', '/game/gm-entry.mjs'].includes(path);
 }
 
 export function createGameMasterAuth({
@@ -73,11 +73,17 @@ export function createGameMasterAuth({
     const editor = path === '/gm.html';
     const logout = path === '/gm-logout';
     const session = path === '/gm-session';
+    const publish = path === '/gm-publish';
     const preview = path === '/gm-playtest' || (['/', '/index.html'].includes(path) && url.searchParams.has('playtest'));
     if (!isGameMasterPath(path) && !preview) return null;
     const token = request.headers.get('cookie')?.match(/(?:^|;\s*)hollow_lantern_gm=([a-f0-9]{64})(?:;|$)/)?.[1];
 
     try {
+      if (publish && request.method === 'POST') {
+        if (request.headers.get('sec-fetch-site') === 'cross-site') return reply(request, 403, {}, 'Open Game Master from the game.');
+        if (configured && token && await store.hasSession(token)) return null;
+        return reply(request, 401, {}, 'Game Master sign-in required');
+      }
       if (request.method === 'POST' && (editor || logout)) {
         if (request.headers.get('sec-fetch-site') === 'cross-site') {
           return reply(request, 403, {}, 'Open Game Master from the game.');

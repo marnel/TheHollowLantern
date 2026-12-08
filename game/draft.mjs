@@ -3,9 +3,14 @@ import { clues, goods, scenes } from './story.mjs';
 
 export const draftKey = 'hollow-lantern.draft.v1';
 export const previewKey = 'hollow-lantern.preview.v1';
+export const liveStoryCacheKey = 'hollow-lantern.live-story.v1';
 export const moods = { town: 'Town', river: 'River', tower: 'Tower', dawn: 'Dawn' };
 export const encounters = { shop: 'Merchant shop', dice: 'Dice table', combat: 'Bellwarden fight' };
 const idPattern = /^[a-z][a-z0-9-]{0,63}$/;
+
+export function isStoryRevision(value) {
+  return value === null || (typeof value === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(value));
+}
 
 export function createDraft() {
   return { version: 1, scenes: structuredClone(scenes), clues: structuredClone(clues) };
@@ -17,6 +22,7 @@ export function decodeDraft(raw) {
   const optionalText = value => value === undefined || typeof value === 'string';
   const choiceKeys = ['label', 'detail', 'glyph', 'to', 'action', 'requires', 'grant'];
   if (draft?.version !== 1 || !object(draft.scenes) || !Object.hasOwn(draft.scenes, 'gate') || !object(draft.clues)
+    || (draft.baseRevision !== undefined && !isStoryRevision(draft.baseRevision))
     || !Object.entries(draft.scenes).every(([id, scene]) => idPattern.test(id) && object(scene)
       && ['title', 'place', 'mood'].every(key => typeof scene[key] === 'string')
       && optionalText(scene.encounter) && (scene.end === undefined || typeof scene.end === 'boolean')
@@ -28,6 +34,20 @@ export function decodeDraft(raw) {
     throw new Error('Choose a valid Hollow Lantern draft JSON file.');
   }
   return draft;
+}
+
+export function decodeLiveStory(raw) {
+  const story = JSON.parse(raw);
+  if (!isStoryRevision(story?.revision) || (story.revision !== null && !Number.isFinite(Date.parse(story.publishedAt)))) {
+    throw new Error('Invalid live story');
+  }
+  return { ...story, draft: decodeDraft(JSON.stringify(story.draft)) };
+}
+
+export async function readLiveStory() {
+  const response = await fetch('./story.json', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+  if (!response.ok) throw new Error('Live story unavailable');
+  return decodeLiveStory(await response.text());
 }
 
 export function clueLabels(draft) {

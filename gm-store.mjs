@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 export function createMemoryStore() {
   const sessions = new Map();
   const attempts = new Map();
+  let published = null;
 
   setInterval(() => {
     const now = Date.now();
@@ -11,6 +12,12 @@ export function createMemoryStore() {
   }, 60_000).unref();
 
   return {
+    readStory: () => published,
+    publishStory(expectedRevision, next) {
+      if ((published?.revision ?? null) !== expectedRevision) return false;
+      published = structuredClone(next);
+      return true;
+    },
     hasSession: token => (sessions.get(token) ?? 0) > Date.now(),
     saveSession: (token, seconds) => sessions.set(token, Date.now() + seconds * 1000),
     deleteSession: token => sessions.delete(token),
@@ -35,6 +42,14 @@ const countAttempt = `
   return 0
 `;
 
+const replaceStory = `
+  local current = redis.call('GET', KEYS[1])
+  local revision = current and cjson.decode(current).revision or ''
+  if revision ~= ARGV[1] then return 0 end
+  redis.call('SET', KEYS[1], ARGV[2])
+  return 1
+`;
+
 export function createRedisStore({ url, token, environment }) {
   async function command(...args) {
     const response = await fetch(url, {
@@ -53,7 +68,11 @@ export function createRedisStore({ url, token, environment }) {
   const prefix = `hollow-lantern:${environment}`;
   const sessionKey = id => `${prefix}:session:${id}`;
   const attemptKey = client => `${prefix}:attempt:${createHash('sha256').update(client).digest('hex')}`;
+  const storyKey = `${prefix}:published-story`;
   return {
+    readStory: async () => JSON.parse(await command('GET', storyKey)),
+    publishStory: async (expectedRevision, next) =>
+      await command('EVAL', replaceStory, 1, storyKey, expectedRevision ?? '', JSON.stringify(next)) === 1,
     hasSession: async id => await command('GET', sessionKey(id)) === '1',
     saveSession: (id, seconds) => command('SET', sessionKey(id), '1', 'EX', seconds),
     deleteSession: id => command('DEL', sessionKey(id)),

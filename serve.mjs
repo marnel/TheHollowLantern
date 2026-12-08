@@ -3,15 +3,18 @@ import { Readable } from 'node:stream';
 import { parseArgs } from 'node:util';
 import { createGameMasterAuth } from './gm-auth.mjs';
 import { gameResponse } from './game-http.mjs';
+import { createMemoryStore } from './gm-store.mjs';
 
 const { values } = parseArgs({
   options: { host: { type: 'string', default: '127.0.0.1' }, port: { type: 'string', default: '4173' } },
 });
 const port = Number(values.port);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Choose a port between 1 and 65535.');
+const store = createMemoryStore();
 const auth = createGameMasterAuth({
   password: process.env.HOLLOW_LANTERN_GM_PASSWORD,
   secureCookie: process.env.HOLLOW_LANTERN_GM_SECURE_COOKIE === '1',
+  store,
 });
 
 createServer(async (incoming, outgoing) => {
@@ -26,7 +29,7 @@ createServer(async (incoming, outgoing) => {
       options.body = Readable.toWeb(incoming);
       options.duplex = 'half';
     }
-    const response = await gameResponse(new Request(url, options), auth, url, incoming.socket.remoteAddress);
+    const response = await gameResponse(new Request(url, options), auth, url, incoming.socket.remoteAddress, store);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) Readable.fromWeb(response.body).pipe(outgoing);
     else outgoing.end();

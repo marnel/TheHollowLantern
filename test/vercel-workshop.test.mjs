@@ -3,11 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { publicFiles } from '../game-http.mjs';
 import { isGameMasterPath } from '../gm-auth.mjs';
+import { createDraft } from '../game/draft.mjs';
+import { decodeSave, newGame } from '../game/engine.mjs';
 
 test('Vercel routes the protected workshop to the function and leaves it out of the static build', async () => {
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   for (const { source, destination } of config.rewrites) {
-    assert.ok(isGameMasterPath(source));
+    assert.ok(isGameMasterPath(source) || source === '/story.json');
     assert.equal(publicFiles.has(source), false);
     const rewritten = new URL(destination, 'https://lantern.example');
     assert.equal(rewritten.pathname, '/api/game-master');
@@ -34,6 +36,13 @@ test('The Vercel function handles login, editor assets, playtest and sign-out th
     const [operation, key, ...args] = JSON.parse(init.body);
     switch (operation) {
       case 'EVAL':
+        if (args[1]?.endsWith(':published-story')) {
+          const [, storyKey, expected, next] = args;
+          const current = JSON.parse(sessions.get(storyKey) ?? 'null');
+          if ((current?.revision ?? '') !== expected) return Response.json({ result: 0 });
+          sessions.set(storyKey, next);
+          return Response.json({ result: 1 });
+        }
         assert.deepEqual(args.slice(-2), [5, 60]);
         return Response.json({ result: 0 });
       case 'GET':
@@ -68,7 +77,40 @@ test('The Vercel function handles login, editor assets, playtest and sign-out th
   assert.equal((await send('/gm-playtest', { headers })).status, 200);
   assert.equal((await send('/gm-session', { headers })).headers.get('x-hollow-lantern-session'), 'active');
 
+  const original = await (await send('/story.json')).json();
+  assert.equal(original.revision, null);
+  const draft = createDraft();
+  draft.scenes.gate.title = 'A new lantern';
+  const publish = (expectedRevision, authHeaders = headers, story = draft) => send('/gm-publish', {
+    method: 'POST',
+    headers: { ...authHeaders, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expectedRevision, draft: story }),
+  });
+  assert.equal((await publish(null, {})).status, 401);
+  const invalid = structuredClone(draft);
+  invalid.scenes.gate.choices[0].to = 'missing';
+  assert.equal((await publish(null, headers, invalid)).status, 422);
+  assert.deepEqual(await (await send('/story.json')).json(), original);
+  const published = await (await publish(null)).json();
+  assert.equal(published.draft.scenes.gate.title, 'A new lantern');
+  const publicStory = await send('/story.json');
+  assert.equal(publicStory.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await publicStory.json(), published);
+  assert.equal((await publish(null)).status, 409);
+  assert.notEqual((await (await publish(published.revision)).json()).revision, published.revision);
+
   const logout = await send('/gm-logout', { method: 'POST', headers: { ...headers, 'X-Hollow-Lantern-Request': 'sign-out' } });
   assert.equal(logout.status, 204);
   assert.equal((await send('/gm-session', { headers })).status, 401);
+});
+
+test('Saved progress can resume in an authored scene and keeps supplies if that scene is removed', () => {
+  const saved = newGame('authored-inn');
+  saved.coins = 19;
+  const encoded = JSON.stringify(saved);
+  const draft = createDraft();
+  draft.scenes['authored-inn'] = { title: 'The inn' };
+  assert.equal(decodeSave(encoded, draft.scenes).scene, 'authored-inn');
+  delete draft.scenes['authored-inn'];
+  assert.deepEqual(decodeSave(encoded, draft.scenes), { ...saved, scene: 'gate' });
 });

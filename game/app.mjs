@@ -1,6 +1,6 @@
 import { advance, attackIntent, availableCombatMoves, choicesFor, decodeSave, limits, newGame, saveKey } from './engine.mjs';
 import { clues, goods, scenes } from './story.mjs';
-import { checkDraft, clueLabels, decodeDraft, moods, previewKey } from './draft.mjs';
+import { checkDraft, clueLabels, decodeDraft, decodeLiveStory, liveStoryCacheKey, moods, previewKey, readLiveStory } from './draft.mjs';
 
 const story = document.querySelector('#story');
 const sidebar = document.querySelector('#sidebar');
@@ -35,17 +35,48 @@ if (previewRequested) {
     // A direct visit or expired preview session leaves the player save untouched.
   }
 }
-const activeScenes = playtest?.draft.scenes ?? scenes;
-const activeClues = playtest?.draft.clues ?? clues;
+let liveStory;
+let liveStoryChecked = false;
+if (!previewRequested) {
+  try {
+    liveStory = await readLiveStory();
+    liveStoryChecked = true;
+  } catch {
+    try {
+      liveStory = decodeLiveStory(localStorage.getItem(liveStoryCacheKey));
+    } catch {
+      // The bundled chapter remains available on static hosts and new offline sessions.
+    }
+  }
+  if (liveStory) {
+    try {
+      localStorage.setItem(liveStoryCacheKey, JSON.stringify(liveStory));
+    } catch {
+      // Current story can still be played if browser storage is full or disabled.
+    }
+  }
+}
+const activeScenes = playtest?.draft.scenes ?? liveStory?.draft.scenes ?? scenes;
+const activeClues = playtest?.draft.clues ?? liveStory?.draft.clues ?? clues;
 let state = freshState();
 let popup = '';
 let chapterMessage = '';
 let largeType = false;
+let autosavePaused = false;
 try {
   const saved = previewRequested ? null : localStorage.getItem(saveKey);
-  if (saved) state = decodeSave(saved);
+  if (saved) {
+    const savedScene = JSON.parse(saved)?.scene;
+    state = decodeSave(saved, activeScenes);
+    if (state.scene !== savedScene) {
+      autosavePaused = !liveStoryChecked;
+      chapterMessage = autosavePaused
+        ? 'Your saved scene is unavailable. Progress in this session will stay separate from your save.'
+        : 'Your saved scene was removed from the story. You’re back at the opening with your supplies and discoveries.';
+    }
+  }
   largeType = localStorage.getItem('hollow-lantern.large-type') === 'true';
-  if (!previewRequested) setSaveStatus('Autosave on', true);
+  if (!previewRequested) setSaveStatus(autosavePaused ? 'Autosave paused' : 'Autosave on', !autosavePaused);
 } catch {
   if (!previewRequested) setSaveStatus('Save could not be loaded', false);
 }
@@ -61,7 +92,7 @@ function freshState() {
 }
 
 function save() {
-  if (previewRequested) return;
+  if (previewRequested || autosavePaused) return;
   try {
     localStorage.setItem(saveKey, JSON.stringify(state));
     setSaveStatus('Progress saved', true);
@@ -254,6 +285,7 @@ document.addEventListener('click', event => {
   else if (button.hasAttribute('data-confirm-reset')) {
     overlay.close();
     state = freshState();
+    autosavePaused = false;
     chapterMessage = '';
     save();
     draw();

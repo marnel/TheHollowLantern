@@ -6,6 +6,8 @@
 .studio-heading .chapter-line { margin-bottom: 9px; }
 .studio-heading h1 { font: 500 clamp(2.3rem, 5vw, 3.6rem)/1.05 var(--serif); letter-spacing: -.035em; }
 .studio-heading p, .workshop-details p, .choice-editor > p { color: var(--quiet); line-height: 1.5; margin-top: 8px; }
+#live-status { font-size: .88rem; color: var(--violet); }
+#publish-dialog p { margin: 8px 0 14px; color: var(--body); line-height: 1.5; }
 .studio-actions, .choice-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .gm-secondary { min-height: 44px; padding: 7px 12px; color: var(--ink); background: #221d2e; border: 1px solid #463b56; border-radius: 7px; font-size: .875rem; font-weight: 650; }
 .gm-secondary:hover:not(:disabled) { background: #332641; border-color: #7c6296; }

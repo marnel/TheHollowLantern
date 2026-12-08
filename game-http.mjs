@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { isGameMasterPath } from './gm-auth.mjs';
+import { publishPath, storyPath, storyResponse } from './story-publishing.mjs';
 
 export const publicFiles = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
@@ -18,9 +19,10 @@ const files = new Map([
   ['/game/gm.mjs', 'text/javascript; charset=utf-8'],
 ]);
 
-export async function gameResponse(request, auth, url, client = 'unknown') {
+export async function gameResponse(request, auth, url, client = 'unknown', store) {
   const response = await auth.handle(request, url, client);
   if (response) return response;
+  if ([storyPath, publishPath].includes(url.pathname)) return storyResponse(request, url.pathname, store);
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
   }

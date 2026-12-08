@@ -12,6 +12,8 @@
     { "source": "/gm.html", "destination": "/api/game-master?_lantern_path=/gm.html" },
     { "source": "/gm.css", "destination": "/api/game-master?_lantern_path=/gm.css" },
     { "source": "/gm-session", "destination": "/api/game-master?_lantern_path=/gm-session" },
+    { "source": "/gm-publish", "destination": "/api/game-master?_lantern_path=/gm-publish" },
+    { "source": "/story.json", "destination": "/api/game-master?_lantern_path=/story.json" },
     { "source": "/gm-logout", "destination": "/api/game-master?_lantern_path=/gm-logout" },
     { "source": "/gm-playtest", "destination": "/api/game-master?_lantern_path=/gm-playtest" },
     { "source": "/game/gm-entry.mjs", "destination": "/api/game-master?_lantern_path=/game/gm-entry.mjs" },

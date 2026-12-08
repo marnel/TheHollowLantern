@@ -1,4 +1,4 @@
-import { checkDraft, clueLabels, createDraft, decodeDraft, draftKey, encounters, moods, previewKey, storyModule } from './draft.mjs';
+import { checkDraft, clueLabels, createDraft, decodeDraft, decodeLiveStory, draftKey, encounters, moods, previewKey, readLiveStory, storyModule } from './draft.mjs';
 import { storyEffects } from './engine.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -11,6 +11,7 @@ const editor = $('#composition');
 const sceneList = $('#scene-list');
 const clueList = $('#clue-list');
 const previewDialog = $('#playtest-dialog');
+const publishDialog = $('#publish-dialog');
 
 window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload();
@@ -48,7 +49,9 @@ $('#gm-sign-out').addEventListener('submit', async event => {
   location.replace('./index.html');
 });
 
-let draft = createDraft();
+let liveStory = await readLiveStory().catch(() => null);
+renderLiveStatus();
+let draft = liveStory ? { ...liveStory.draft, baseRevision: liveStory.revision } : createDraft();
 let savedDraft = null;
 try {
   savedDraft = localStorage.getItem(draftKey);
@@ -71,6 +74,18 @@ function notify(text) {
   message.hidden = !text;
   message.textContent = text;
   if (text) message.scrollIntoView({ block: 'nearest' });
+}
+
+function renderLiveStatus() {
+  const label = $('#live-status');
+  if (!liveStory) {
+    label.textContent = 'Live story status unavailable';
+  } else if (!liveStory.revision) {
+    label.textContent = 'Live story · Original chapter';
+  } else {
+    const time = new Date(liveStory.publishedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    label.textContent = `Live story · Published ${time}`;
+  }
 }
 
 function saveDraft(replace = false) {
@@ -305,6 +320,64 @@ document.addEventListener('click', event => {
     download('story.mjs', storyModule(draft), 'text/javascript');
     notify('Replace game/story.mjs with the downloaded file to make this the playable chapter.');
   } else if (button.id === 'playtest' && validate()) showPlaytest();
+  else if (button.id === 'publish-story' && validate()) {
+    const message = $('#publish-message');
+    message.hidden = true;
+    publishDialog.showModal();
+  }
+});
+
+$('#load-live').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    liveStory = await readLiveStory();
+    renderLiveStatus();
+    if (!window.confirm('Replace this browser draft with the live story? Export the draft first if you want a backup.')) return;
+    draft = { ...liveStory.draft, baseRevision: liveStory.revision };
+    $('#scene-search').value = '';
+    selectScene('gate');
+    refresh(true);
+    notify('Loaded the live story into the editor.');
+  } catch {
+    notify('The live story could not be loaded. Your browser draft is still open.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('#publish-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button');
+  const message = $('#publish-message');
+  if (button.disabled) return;
+  button.disabled = true;
+  message.hidden = false;
+  message.textContent = 'Publishing…';
+  try {
+    const response = await fetch('./gm-publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedRevision: draft.baseRevision ?? null, draft }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(12000),
+    });
+    if (response.status === 401) throw new Error('Your Game Master session expired. Sign in again to publish.');
+    const result = await response.text();
+    if (!response.ok) throw new Error(JSON.parse(result)?.error || 'The server could not publish this draft.');
+    liveStory = decodeLiveStory(result);
+    draft.baseRevision = liveStory.revision;
+    saveDraft();
+    renderLiveStatus();
+    publishDialog.close();
+    notify('Story published. Players will see it when they open or reload the game.');
+  } catch (error) {
+    message.textContent = error instanceof SyntaxError || error instanceof TypeError || error.name === 'TimeoutError'
+      ? 'Could not confirm publication. Check the live story before trying again.'
+      : error.message;
+  } finally {
+    button.disabled = false;
+  }
 });
 
 $('#import-file').addEventListener('change', async event => {
@@ -314,6 +387,9 @@ $('#import-file').addEventListener('change', async event => {
   try {
     const imported = decodeDraft(await file.text());
     if (!window.confirm('Replace the current browser draft with the imported file?')) return;
+    liveStory = await readLiveStory().catch(() => null);
+    if (liveStory) imported.baseRevision = liveStory.revision;
+    renderLiveStatus();
     draft = imported;
     $('#scene-search').value = '';
     selectScene('gate');
