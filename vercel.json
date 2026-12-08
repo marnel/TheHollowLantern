@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "node build-vercel.mjs",
+  "outputDirectory": "public",
+  "functions": {
+    "api/game-master.mjs": {
+      "includeFiles": "{gm.html,gm.css,index.html,game/gm-entry.mjs,game/gm.mjs}"
+    }
+  },
+  "rewrites": [
+    { "source": "/gm.html", "destination": "/api/game-master?_lantern_path=/gm.html" },
+    { "source": "/gm.css", "destination": "/api/game-master?_lantern_path=/gm.css" },
+    { "source": "/gm-session", "destination": "/api/game-master?_lantern_path=/gm-session" },
+    { "source": "/gm-logout", "destination": "/api/game-master?_lantern_path=/gm-logout" },
+    { "source": "/gm-playtest", "destination": "/api/game-master?_lantern_path=/gm-playtest" },
+    { "source": "/game/gm-entry.mjs", "destination": "/api/game-master?_lantern_path=/game/gm-entry.mjs" },
+    { "source": "/game/gm.mjs", "destination": "/api/game-master?_lantern_path=/game/gm.mjs" }
+  ]
+}

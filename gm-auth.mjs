@@ -1,12 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createMemoryStore } from './gm-store.mjs';
 
 const sessionCookie = 'hollow_lantern_gm';
 const sessionSeconds = 8 * 60 * 60;
-const attemptWindow = 60_000;
-const maxAttempts = 5;
 const maxFormBytes = 8192;
 const pageHeaders = {
-  'Cache-Control': 'no-store',
   'Content-Type': 'text/html; charset=utf-8',
   'Content-Security-Policy': "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
@@ -15,17 +13,14 @@ function digest(value) {
   return createHash('sha256').update(value).digest();
 }
 
-function tokenFrom(request) {
-  return request.headers.cookie?.match(/(?:^|;\s*)hollow_lantern_gm=([a-f0-9]{64})(?:;|$)/)?.[1];
+function reply(request, status, headers, body) {
+  return new Response(request.method === 'HEAD' ? undefined : body, {
+    status, headers: { 'Cache-Control': 'no-store', ...headers },
+  });
 }
 
-function reply(request, response, status, headers, body) {
-  response.writeHead(status, { 'Cache-Control': 'no-store', ...headers });
-  response.end(request.method === 'HEAD' ? undefined : body);
-}
-
-function passwordPage(request, response, status, message, configured, headers) {
-  reply(request, response, status, { ...pageHeaders, ...headers }, `<!doctype html>
+function passwordPage(request, status, message, configured, headers) {
+  return reply(request, status, { ...pageHeaders, ...headers }, `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -50,118 +45,88 @@ function passwordPage(request, response, status, message, configured, headers) {
 }
 
 async function readPassword(request) {
+  if (!request.body || Number(request.headers.get('content-length')) > maxFormBytes) return null;
   let bytes = 0;
   const chunks = [];
-  // Keep the response writable if the submitted form exceeds the size limit.
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+  for await (const chunk of request.body.values({ preventCancel: true })) {
     bytes += chunk.length;
-    if (bytes > maxFormBytes) {
-      request.resume();
-      return null;
-    }
+    if (bytes > maxFormBytes) return null;
     chunks.push(chunk);
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8')).get('password');
 }
 
-export function createGameMasterAuth({ password, secureCookie = false }) {
+export function isGameMasterPath(path) {
+  return ['/gm.html', '/gm-playtest', '/gm-session', '/gm-logout', '/gm.css', '/game/gm.mjs', '/game/gm-entry.mjs'].includes(path);
+}
+
+export function createGameMasterAuth({
+  password, secureCookie = false, store = createMemoryStore(),
+  unavailable = 'Game Master is locked until the server password is configured.',
+}) {
   const expected = password ? digest(password) : null;
-  const sessions = new Map();
-  const failedAttempts = new Map();
-  const configured = Boolean(expected);
-  const unavailable = 'Game Master is locked until the server password is configured.';
+  const configured = Boolean(expected && store);
   const cookie = (value, seconds) => `${sessionCookie}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secureCookie ? '; Secure' : ''}`;
 
-  setInterval(() => {
-    const now = Date.now();
-    for (const [token, expiry] of sessions) if (expiry <= now) sessions.delete(token);
-    for (const [client, attempt] of failedAttempts) if (attempt.until <= now) failedAttempts.delete(client);
-  }, attemptWindow).unref();
-
-  function authenticated(request) {
-    return (sessions.get(tokenFrom(request)) ?? 0) > Date.now();
-  }
-
-  async function handle(request, response, url) {
+  async function handle(request, url, client) {
     const path = url.pathname;
     const editor = path === '/gm.html';
     const logout = path === '/gm-logout';
     const session = path === '/gm-session';
-    const editorAsset = path === '/gm.css' || path === '/game/gm.mjs' || path === '/game/gm-entry.mjs';
-    const preview = ['/', '/index.html'].includes(path) && url.searchParams.has('playtest');
-    if (!editor && !logout && !session && !editorAsset && !preview) return false;
+    const preview = path === '/gm-playtest' || (['/', '/index.html'].includes(path) && url.searchParams.has('playtest'));
+    if (!isGameMasterPath(path) && !preview) return null;
+    const token = request.headers.get('cookie')?.match(/(?:^|;\s*)hollow_lantern_gm=([a-f0-9]{64})(?:;|$)/)?.[1];
 
-    if (request.method === 'POST' && (editor || logout)) {
-      if (request.headers['sec-fetch-site'] === 'cross-site') {
-        reply(request, response, 403, {}, 'Open Game Master from the game.');
-        return true;
-      }
-      if (logout) {
-        sessions.delete(tokenFrom(request));
-        const expiredCookie = { 'Set-Cookie': cookie('', 0) };
-        if (request.headers['x-hollow-lantern-request'] === 'sign-out') {
-          reply(request, response, 204, { ...expiredCookie, 'X-Hollow-Lantern-Signed-Out': 'yes' });
-        } else {
-          reply(request, response, 303, { ...expiredCookie, Location: '/' });
+    try {
+      if (request.method === 'POST' && (editor || logout)) {
+        if (request.headers.get('sec-fetch-site') === 'cross-site') {
+          return reply(request, 403, {}, 'Open Game Master from the game.');
         }
-        return true;
-      }
-      if (!configured) {
-        passwordPage(request, response, 503, unavailable, false);
-        return true;
-      }
-      const client = request.socket.remoteAddress;
-      const now = Date.now();
-      let attempt = failedAttempts.get(client);
-      if (!attempt || attempt.until <= now) {
-        attempt = { count: 0, until: now + attemptWindow };
-        failedAttempts.set(client, attempt);
-      }
-      if (attempt.count >= maxAttempts) {
-        const retry = Math.max(1, Math.ceil((attempt.until - now) / 1000));
-        passwordPage(request, response, 429, 'Too many attempts. Wait a minute and try again.', true, { 'Retry-After': retry });
-        return true;
+        if (logout) {
+          if (token && configured) await store.deleteSession(token);
+          const headers = { 'Set-Cookie': cookie('', 0) };
+          return request.headers.get('x-hollow-lantern-request') === 'sign-out'
+            ? reply(request, 204, { ...headers, 'X-Hollow-Lantern-Signed-Out': 'yes' })
+            : reply(request, 303, { ...headers, Location: '/' });
+        }
+        if (!configured) return passwordPage(request, 503, unavailable, false);
+
+        // Reserve a slot before reading the request so concurrent attempts count too.
+        const retry = await store.nextAttempt(client, 5, 60);
+        if (retry > 0) {
+          return passwordPage(request, 429, 'Too many attempts. Wait a minute and try again.', true, { 'Retry-After': retry });
+        }
+        const submitted = await readPassword(request);
+        if (submitted === null || !timingSafeEqual(digest(submitted), expected)) {
+          return passwordPage(request, 401, 'That password didn’t match. Try again.', true);
+        }
+        const nextToken = randomBytes(32).toString('hex');
+        if (token) await store.deleteSession(token);
+        await Promise.all([store.saveSession(nextToken, sessionSeconds), store.resetAttempts(client)]);
+        const scene = url.searchParams.get('scene');
+        const destination = scene ? `/gm.html?scene=${encodeURIComponent(scene)}` : '/gm.html';
+        return reply(request, 303, { Location: destination, 'Set-Cookie': cookie(nextToken, sessionSeconds) });
       }
 
-      // Count in-progress requests too, so sending several together cannot bypass the limit.
-      attempt.count += 1;
-      const submitted = await readPassword(request);
-      if (submitted === null || !timingSafeEqual(digest(submitted), expected)) {
-        passwordPage(request, response, 401, 'That password didn’t match. Try again.', true);
-        return true;
+      if (!['GET', 'HEAD'].includes(request.method) || logout) {
+        return reply(request, 405, { Allow: logout ? 'POST' : editor ? 'GET, HEAD, POST' : 'GET, HEAD' });
       }
-
-      failedAttempts.delete(client);
-      sessions.delete(tokenFrom(request));
-      const token = randomBytes(32).toString('hex');
-      sessions.set(token, Date.now() + sessionSeconds * 1000);
-      const scene = url.searchParams.get('scene');
-      const destination = scene ? `/gm.html?scene=${encodeURIComponent(scene)}` : '/gm.html';
-      reply(request, response, 303, { Location: destination, 'Set-Cookie': cookie(token, sessionSeconds) });
-      return true;
+      if (editor && (!configured || url.searchParams.has('unlock'))) {
+        return passwordPage(request, configured ? 200 : 503, configured ? '' : unavailable, configured);
+      }
+      const authenticated = Boolean(configured && token && await store.hasSession(token));
+      if (session) return authenticated
+        ? reply(request, 204, { 'X-Hollow-Lantern-Session': 'active' })
+        : reply(request, 401, {});
+      if (authenticated) return null;
+      if (editor) return passwordPage(request, 200, '', true);
+      if (preview) return reply(request, 303, { Location: '/gm.html' });
+      return reply(request, 401, {}, 'Game Master sign-in required');
+    } catch {
+      return editor
+        ? passwordPage(request, 503, 'Game Master storage is unavailable. Try again shortly.', configured)
+        : reply(request, 503, {}, 'Game Master storage is unavailable.');
     }
-
-    if (!['GET', 'HEAD'].includes(request.method) || logout) {
-      reply(request, response, 405, { Allow: logout ? 'POST' : editor ? 'GET, HEAD, POST' : 'GET, HEAD' });
-      return true;
-    }
-    if (session) {
-      if (authenticated(request)) reply(request, response, 204, { 'X-Hollow-Lantern-Session': 'active' });
-      else reply(request, response, 401, {});
-      return true;
-    }
-    if (editor && url.searchParams.has('unlock')) {
-      passwordPage(request, response, configured ? 200 : 503, configured ? '' : unavailable, configured);
-      return true;
-    }
-    if (authenticated(request)) {
-      response.setHeader('Cache-Control', 'no-store');
-      return false;
-    }
-    if (editor) passwordPage(request, response, configured ? 200 : 503, configured ? '' : unavailable, configured);
-    else if (preview) reply(request, response, 303, { Location: '/gm.html' });
-    else reply(request, response, 401, {}, 'Game Master sign-in required');
-    return true;
   }
 
   return { configured, handle };

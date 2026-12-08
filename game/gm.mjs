@@ -341,7 +341,7 @@ previewDialog.addEventListener('submit', event => {
   try {
     if (!saveDraft()) throw new Error('Could not save the current draft');
     sessionStorage.setItem(previewKey, JSON.stringify({ draft, start: selected, flags }));
-    location.href = './index.html?playtest';
+    location.href = './gm-playtest?playtest';
   } catch {
     const error = $('#preview-error');
     error.hidden = false;

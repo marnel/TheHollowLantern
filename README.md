@@ -6,7 +6,17 @@ An original dark fantasy adventure about a wanderer who hears their dead sister 
 
 Run `node serve.mjs` from this folder with Node.js 20 or later and open [the local game](http://127.0.0.1:4173/). No packages or build step are required.
 
-To play on a phone on the same Wi-Fi network, run `node serve.mjs --host 0.0.0.0` and open the computer's LAN address on port 4173. For player-only static hosting, publish `index.html`, `styles.css`, `assets/`, and the public modules in `game/` (`app.mjs`, `draft.mjs`, `engine.mjs`, and `story.mjs`). Serve the password-protected workshop with `serve.mjs`.
+To play on a phone on the same Wi-Fi network, run `node serve.mjs --host 0.0.0.0` and open the computer's LAN address on port 4173. For player-only static hosting, publish `index.html`, `styles.css`, `assets/`, and the public modules in `game/` (`app.mjs`, `draft.mjs`, `engine.mjs`, and `story.mjs`).
+
+## Deploy to Vercel
+
+Import the GitHub repository into Vercel with the project root at the repository root. The checked-in `vercel.json` builds the public game and routes Game Master sign-in, the editor, and playtests to the Node.js function in `api/game-master.mjs`.
+
+1. Add `HOLLOW_LANTERN_GM_PASSWORD` under the project's **Settings → Environment Variables**, scoped to **Production**.
+2. Connect an [Upstash Redis database](https://vercel.com/docs/redis) to the Vercel project for **Production**. The function reads the REST URL and write token supplied by the integration. It accepts `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` or the matching `KV_REST_API_URL` and `KV_REST_API_TOKEN` names.
+3. Redeploy and open **Settings → Game Master** on the production site. Players can use the game before editor credentials are set up.
+
+Redis holds editor sessions and sign-in attempt counts across function instances. Drafts and player saves are still browser-local. Use **Export draft** on the old site address and **Import draft** on the new one to move a draft.
 
 Tap or click a choice, or use its numbered keyboard shortcut. The journal tracks what you discover. The inventory holds supplies, and Settings includes a larger reading size and a restart control. Progress is saved in the current browser on the current site address. Each browser or device starts with its own save.
 
@@ -37,7 +47,7 @@ try {
 }
 ```
 
-Open **Settings → Game Master** and enter your password each time you enter from Settings. Refreshing the editor and returning from a playtest reuse the current sign-in. Sessions last eight hours or until sign-out or server restart. The workshop needs the password-enabled server, and a static preview can still serve the playable game. Use the local loopback address when entering the password on the same computer. If you host the editor remotely, serve it through HTTPS and set `HOLLOW_LANTERN_GM_SECURE_COOKIE=1`. Drafts still live in the browser's local storage, so use a separate browser profile if you share the computer and want to keep drafts private.
+Open **Settings → Game Master** and enter your password each time you enter from Settings. Refreshing the editor and returning from a playtest reuse the current sign-in. Sessions last eight hours or until sign-out. Restarting the local server also ends local sessions. Use the loopback address when entering the password on the same computer. Vercel uses HTTPS and secure cookies for editor sign-in.
 
 Choose an existing scene or click **Add scene**. Write the prose, then add choices and select their destinations. Use **Story clues** to create discoveries with journal entries, then set which choices grant or require them. Scenes can also act as shops, dice tables, or chapter endings. The built-in bellwarden fight uses its original combat controls and outcomes.
 

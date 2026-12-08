@@ -17,6 +17,8 @@ let playtest;
 if (previewRequested) {
   setSaveStatus('Playtest unavailable', false);
   try {
+    const session = await fetch('./gm-session', { cache: 'no-store', redirect: 'error' });
+    if (session.status !== 204 || session.headers.get('X-Hollow-Lantern-Session') !== 'active') throw new Error('Playtest sign-in required');
     const preview = JSON.parse(sessionStorage.getItem(previewKey));
     const draft = decodeDraft(JSON.stringify(preview.draft));
     if (!Object.hasOwn(draft.scenes, preview.start) || checkDraft(draft).some(issue => issue.level === 'error')) throw new Error('Invalid playtest');
