@@ -1,6 +1,7 @@
 import { advance, attackIntent, availableCombatMoves, choicesFor, decodeSave, limits, newGame, saveKey } from './engine.mjs';
 import { clues, goods, scenes } from './story.mjs';
 import { checkDraft, clueLabels, decodeDraft, decodeLiveStory, liveStoryCacheKey, moods, previewKey, readLiveStory } from './draft.mjs';
+import { animateBattleTurn, renderBattlefield } from './battle.mjs';
 
 const story = document.querySelector('#story');
 const sidebar = document.querySelector('#sidebar');
@@ -63,6 +64,7 @@ let popup = '';
 let chapterMessage = '';
 let largeType = false;
 let autosavePaused = false;
+let resolvingBattle = false;
 try {
   const saved = previewRequested ? null : localStorage.getItem(saveKey);
   if (saved) {
@@ -152,7 +154,7 @@ function encounter(scene) {
     case 'combat': {
       const intent = attackIntent(state.fight.turn);
       return `<section class="encounter battle" aria-label="Combat">
-        ${meter('Bellwarden’s shadow', '◆', state.fight.health, 30, 'enemy')}
+        ${renderBattlefield(state)}
         <p class="intent">Next attack · ${intent.name} · ${intent.damage} damage</p>
         <p class="combat-log">${escape(state.fight.log)}</p>
         <div class="moves">${availableCombatMoves(state).map((move, index) =>
@@ -167,7 +169,7 @@ function encounter(scene) {
 function renderStory() {
   const scene = activeScenes[state.scene];
   const choices = choicesFor(state, activeScenes);
-  story.innerHTML = `<header class="scene-hero ${Object.hasOwn(moods, scene.mood) ? scene.mood : 'town'}">
+  story.innerHTML = `<header class="scene-hero ${Object.hasOwn(moods, scene.mood) ? scene.mood : 'town'}${scene.encounter === 'combat' ? ' battle-scene-hero' : ''}">
     <div class="hero-text"><div class="location"><span aria-hidden="true">⌖</span> ${escape(scene.place)}</div>
     <h1 id="scene-title" tabindex="-1">${escape(scene.title)}</h1></div></header>
     <div class="scene-body">
@@ -242,14 +244,29 @@ function focusScene() {
   story.scrollIntoView({ block: 'start' });
 }
 
-function dispatch(event, buttonId) {
+async function dispatch(event, buttonId) {
+  if (resolvingBattle) return;
   const previous = state.scene;
   const result = advance(state, event, Math.random, activeScenes, activeClues);
   if (state === result.state) return;
   state = result.state;
   chapterMessage = result.message;
-  announcer.textContent = result.message;
   save();
+  if (result.combat) {
+    resolvingBattle = true;
+    const battle = story.querySelector('.battle');
+    const label = document.getElementById(buttonId)?.querySelector('strong')?.textContent;
+    battle?.setAttribute('aria-busy', 'true');
+    for (const move of battle?.querySelectorAll('[data-move]') ?? []) move.disabled = true;
+    try {
+      await animateBattleTurn(battle?.querySelector('.battlefield'), result.combat, label);
+    } catch {
+      // The resolved turn still applies if the browser cannot finish a visual effect.
+    } finally {
+      resolvingBattle = false;
+    }
+  }
+  announcer.textContent = result.message;
   draw();
   if (previous !== state.scene) {
     focusScene();
@@ -267,7 +284,7 @@ overlay.addEventListener('close', () => {
 });
 
 document.addEventListener('click', event => {
-  if (previewRequested && !playtest) return;
+  if (resolvingBattle || (previewRequested && !playtest)) return;
   const button = event.target.closest('button');
   if (!button) return;
   const { view, choice, buy, move } = button.dataset;
@@ -305,7 +322,7 @@ document.addEventListener('change', event => {
 });
 
 document.addEventListener('keydown', event => {
-  if (overlay.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
+  if (resolvingBattle || overlay.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
   const index = Number(event.key) - 1;
   const buttons = story.querySelectorAll(state.scene === 'combat' ? '[data-move]' : '[data-choice]');
   if (buttons[index] && !buttons[index].disabled) {

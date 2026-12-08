@@ -6,7 +6,7 @@ An original dark fantasy adventure about a wanderer who hears their dead sister 
 
 Run `node serve.mjs` from this folder with Node.js 20 or later and open [the local game](http://127.0.0.1:4173/). No packages or build step are required.
 
-To play on a phone on the same Wi-Fi network, run `node serve.mjs --host 0.0.0.0` and open the computer's LAN address on port 4173. For player-only static hosting, publish `index.html`, `styles.css`, `assets/`, and the public modules in `game/` (`app.mjs`, `draft.mjs`, `engine.mjs`, and `story.mjs`).
+To play on a phone on the same Wi-Fi network, run `node serve.mjs --host 0.0.0.0` and open the computer's LAN address on port 4173. For player-only static hosting, run `node build-vercel.mjs` and publish the contents of `public/`.
 
 ## Deploy to Vercel
 
@@ -26,6 +26,7 @@ Tap or click a choice, or use its numbered keyboard shortcut. The journal tracks
 | --- | --- |
 | `game/story.mjs` | Scene titles, prose, choices, clue requirements, endings, and items. |
 | `game/engine.mjs` | State transitions for choices, journal entries, combat, purchases, and dice. It has no browser dependencies and accepts an injectable random number source for repeatable dice checks. |
+| `game/battle.mjs` | Illustrated Bellwarden arena and motion driven by the engine's resolved battle turns. |
 | `game/app.mjs` | Renders story scenes and encounters, handles keyboard and pointer input, and saves versioned state using browser storage. |
 | `styles.css` | Responsive reading layout, character panels, encounter controls, and typography. |
 | `serve.mjs` | Optional local development server for desktop or phone play. |
@@ -64,3 +65,23 @@ Use **Load live story** to start from the currently published version. The serve
 The built-in ImageGen tool created the chapter illustration in `assets/vesper-hollow.jpg`.
 
 > Create a wide cinematic dark-fantasy storybook illustration for The Hollow Lantern. A medieval stone bridge over a still river leads toward a walled town with narrow slate-roof houses, cypress silhouettes, one high crooked bell tower, and warm amber windows. Twilight moonlight, purple-indigo fog in the mountains, small orange lanterns along the bridge and gold reflections in water. Rich atmospheric oil-painted realism, brooding violet shadows, lush detail, restrained amber highlights. Main tower slightly right of center. Panoramic composition designed for a shallow browser game hero crop, with the most interesting detail along the middle horizontal band. No lettering, no typography, no borders, no UI.
+
+### Battle sprites
+
+The built-in ImageGen tool created the two transparent idle sprites and used each as a reference for its corresponding strike pose.
+
+**[Wanderer at rest](assets/wanderer-battle.png)**
+
+> Use case: stylized-concept. Asset type: transparent 2D battle character sprite for The Hollow Lantern. Original full-body adult fantasy wanderer in a worn deep-plum hood and charcoal travel coat, leather boots, a small amber lantern held near the waist, and a short slender sword held low in a ready stance. Three-quarter side view facing right toward an opposing character, keep both feet and all gear inside the frame. Hand-painted dark-fantasy storybook game art, readable silhouette, soft desaturated lavender rim light, warm lantern glow kept close to the hand. Single centered character with small transparent margins. Genuine transparent background, no scenery, no ground or cast shadow, no lettering, no interface.
+
+**[Bellwarden at rest](assets/bellwarden-battle.png)**
+
+> Use case: stylized-concept. Asset type: transparent 2D battle character sprite for The Hollow Lantern. Original full-body supernatural Bellwarden shadow wearing a tall weathered keeper's coat, elongated dark sleeves, ragged hems, and a hood with faint violet eyes, one extended empty hand and a tiny glimmer where a ring once sat. Three-quarter side view facing left toward an opposing character, poised in a guarded stance. Both feet and every part of the silhouette stay inside the frame. Hand-painted dark-fantasy storybook game art, readable purple-black silhouette with cool lavender rim light and subtle bronze clasps. Single centered character with small transparent margins. Genuine transparent background, no scenery, no ground or cast shadow, no lettering, no interface.
+
+**[Wanderer strike](assets/wanderer-strike.png)**
+
+> Edit the supplied transparent full-body Wanderer game sprite into a single attack contact pose. Preserve the exact character identity, face, hair, plum hood, worn coat, boots, amber lantern, short sword, painting style and rim lighting. Still face right in a three-quarter side view. Bend into a forward fencing-like lunge with the right sword arm sweeping forward and up, blade angled up and right, lantern hand drawn back, head and torso following through, rear boot planted. Pose must read clearly next to the reference idle sprite. Keep the full silhouette and weapon inside the frame, same image margins and feet near the bottom, genuine transparent background. No scenery, slash trail, lettering, interface, or cast shadow.
+
+**[Bellwarden strike](assets/bellwarden-strike.png)**
+
+> Edit the supplied transparent Bellwarden shadow game sprite into a single swooping counterattack contact pose. Preserve exactly its original hood shape, faint violet eyes, long ragged violet keeper coat, clasps and hanging bell, proportions, painterly detail and lighting. Face left in the same three-quarter side view. Bend knees and pitch the torso forward, reaching left with the ring hand in a pronounced sweeping follow-through, rear sleeve and ragged coat pulled back by the motion. Pose must read next to the original idle sprite. Keep the entire figure inside the frame with feet near the bottom, genuine transparent background. No scenery, special effects, lettering, interface, or cast shadow.

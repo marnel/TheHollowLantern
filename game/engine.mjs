@@ -1,11 +1,12 @@
 import { clues, goods, scenes } from './story.mjs';
 
 export const limits = { health: 30, mana: 16 };
+export const bellwardenHealth = 30;
 export const saveKey = 'hollow-lantern.v1';
 
 function startFight(state) {
   state.scene = 'combat';
-  state.fight = { health: 30, turn: 0, log: 'The shadow prepares to sweep.' };
+  state.fight = { health: bellwardenHealth, turn: 0, log: 'The shadow prepares to sweep.' };
 }
 
 export function newGame(scene = 'gate', flags = []) {
@@ -26,7 +27,7 @@ export function decodeSave(raw, story = scenes) {
     || !Object.keys(goods).every(item => inRange(state.items?.[item], Number.MAX_SAFE_INTEGER))
     || !state.flags || !Array.isArray(state.journal)
     || !state.journal.every(entry => typeof entry === 'string')
-    || (state.scene === 'combat' && (!inRange(state.fight?.health, 30) || state.fight.health === 0
+    || (state.scene === 'combat' && (!inRange(state.fight?.health, bellwardenHealth) || state.fight.health === 0
       || !inRange(state.fight.turn, Number.MAX_SAFE_INTEGER) || typeof state.fight.log !== 'string'))
     || (state.dice !== null && (!Array.isArray(state.dice) || state.dice.length !== 2
       || !state.dice.every(die => inRange(die, 6) && die >= 1)))) {
@@ -44,7 +45,9 @@ export function choicesFor(state, story = scenes) {
 }
 
 export function attackIntent(turn) {
-  return turn % 3 === 1 ? { name: 'Bell strike', damage: 10 } : { name: 'Shadow sweep', damage: 5 };
+  return turn % 3 === 1
+    ? { id: 'bell-strike', name: 'Bell strike', damage: 10 }
+    : { id: 'shadow-sweep', name: 'Shadow sweep', damage: 5 };
 }
 
 function record(state, flag, entry) {
@@ -98,6 +101,7 @@ export function availableCombatMoves(state) {
 
 function fightTurn(state, move) {
   const { fight } = state;
+  const previousHealth = state.health;
   let damage = 0;
   const intent = attackIntent(fight.turn);
   let incoming = intent.damage;
@@ -129,23 +133,25 @@ function fightTurn(state, move) {
       log = 'The salt scatters the shadow’s attack.';
       break;
   }
-  fight.health = Math.max(0, fight.health - damage);
+  const combat = { move, damage: Math.min(fight.health, damage), healing: state.health - previousHealth, retaliation: null };
+  fight.health -= combat.damage;
   if (fight.health === 0) {
     state.coins += 5;
     state.fight = null;
     state.scene = 'bell';
     record(state, 'victory', 'I broke the keeper’s shadow. He left five copper on the stairs and held the door for me.');
-    return 'The shadow dissolves. You gain 5 copper.';
+    return { message: 'The shadow dissolves. You gain 5 copper.', combat: { ...combat, outcome: 'victory' } };
   }
-  state.health = Math.max(0, state.health - incoming);
+  if (move !== 'salt') combat.retaliation = { ...intent, damage: Math.min(state.health, incoming) };
+  state.health -= combat.retaliation?.damage ?? 0;
   if (state.health === 0) {
     state.fight = null;
     state.scene = 'fallen';
-    return 'The keeper calls his shadow back.';
+    return { message: 'The keeper calls his shadow back.', combat: { ...combat, outcome: 'defeat' } };
   }
   fight.turn += 1;
   fight.log = `${log} ${incoming ? `${intent.name} deals ${incoming} damage.` : 'You take no damage.'}`;
-  return fight.log;
+  return { message: fight.log, combat };
 }
 
 export function advance(current, event, random = Math.random, story = scenes, storyClues = clues) {
@@ -183,8 +189,7 @@ export function advance(current, event, random = Math.random, story = scenes, st
     }
     case 'combat': {
       if (state.scene !== 'combat' || !availableCombatMoves(state).some(move => move.id === event.move && !move.disabled)) return reject();
-      message = fightTurn(state, event.move);
-      break;
+      return { state, ...fightTurn(state, event.move) };
     }
     case 'heal':
       if (!state.items.tonic || state.health === limits.health || ['combat', 'fallen'].includes(state.scene) || story[state.scene].end) return reject();
