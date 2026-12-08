@@ -1,4 +1,4 @@
-import { checkDraft, clueLabels, createDraft, decodeDraft, decodeLiveStory, draftKey, encounters, moods, previewKey, readLiveStory, storyModule } from './draft.mjs';
+import { canEndScene, checkDraft, clueLabels, createDraft, decodeDraft, decodeLiveStory, draftKey, encounters, moods, previewKey, readLiveStory, storyModule } from './draft.mjs';
 import { storyEffects } from './engine.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -152,7 +152,10 @@ function renderEditor() {
     <label>Encounter <select data-field="encounter"${selected === 'combat' ? ' disabled' : ''}>${options(
       selected === 'combat' ? { combat: encounters.combat } : { shop: encounters.shop, dice: encounters.dice },
       scene.encounter ?? '', selected === 'combat' ? '' : 'None')}</select></label>
-    <label class="check-field editor-wide"><input type="checkbox" data-field="end"${scene.end ? ' checked' : ''}> This scene ends the chapter</label>
+    <div class="editor-wide">
+      <label class="check-field"><input type="checkbox" data-field="end" aria-describedby="ending-hint"> This scene ends the chapter</label>
+      <p class="field-hint" id="ending-hint" hidden></p>
+    </div>
     <label class="editor-wide">Story text <span class="field-hint">Use a blank line between paragraphs.</span>
       <textarea data-field="paragraphs" rows="9">\n${escape(scene.paragraphs.join('\n\n'))}</textarea>
     </label>
@@ -175,9 +178,26 @@ function renderEditor() {
         <button type="button" class="gm-secondary danger" data-remove-choice>Remove choice</button>
       </div>
     </fieldset>`).join('')}
-    ${scene.end ? '<p>Readers finish the chapter here.</p>' : selected === 'combat' ? '<p>The fight leads to the bell on victory and the keeper’s mercy on defeat.</p>' : ''}
+    <p id="ending-info" hidden>Readers finish the chapter here.</p>
+    ${selected === 'combat' ? '<p>The fight leads to the bell on victory and the keeper’s mercy on defeat.</p>' : ''}
   </div>
   ${fixedScenes.has(selected) ? '' : '<button type="button" class="gm-secondary danger" id="delete-scene">Delete scene</button>'}`;
+  updateEndingControls(scene);
+}
+
+function updateEndingControls(scene) {
+  const canEnd = canEndScene(scene);
+  const ending = editor.querySelector('[data-field="end"]');
+  ending.checked = Boolean(scene.end);
+  ending.disabled = !scene.end && !canEnd;
+  const hint = $('#ending-hint');
+  hint.hidden = canEnd;
+  hint.textContent = scene.end
+    ? 'Clear the ending checkbox to keep this scene’s choices and encounter.'
+    : 'To make this scene an ending, first remove its choices and clear its encounter.';
+  $('#ending-info').hidden = !scene.end || !canEnd;
+  editor.querySelector('[data-field="encounter"]').disabled = selected === 'combat' || (scene.end && canEnd);
+  $('#add-choice').disabled = Boolean(scene.end) || selected === 'combat';
 }
 
 function renderClues() {
@@ -193,11 +213,12 @@ function renderIssues(issues = checkDraft(draft)) {
   const errors = issues.filter(issue => issue.level === 'error').length;
   const warnings = issues.length - errors;
   $('#issue-count').textContent = issues.length ? `${errors} errors · ${warnings} warnings` : 'No issues';
-  $('#issues').innerHTML = issues.length ? `<ul>${issues.map(({ scene, message, level }) => {
+  $('#issues').innerHTML = issues.length ? `<ul>${issues.map(({ scene, message, level, code }) => {
     const label = scene ? draft.scenes[scene].title.trim() || scene : '';
     return `<li><strong class="${level}">${level === 'error' ? 'Error' : 'Warning'}</strong>
       ${scene ? `<button type="button" class="text-button issue-scene" data-scene="${scene}">${escape(label)}</button>` : ''}
-      <span>${escape(message)}</span></li>`;
+      <span>${escape(message)}</span>
+      ${code === 'ending-conflict' ? `<button type="button" class="gm-secondary" data-clear-ending="${scene}">Keep scene open</button>` : ''}</li>`;
   }).join('')}</ul>` : '<p>All scene links are valid and every scene has a link path from the opening.</p>';
 }
 
@@ -240,6 +261,7 @@ document.addEventListener('input', event => {
   const scene = draft.scenes[selected];
   if (field) {
     scene[field] = field === 'paragraphs' ? target.value.split(/\r?\n[ \t]*\r?\n/) : field === 'end' ? target.checked : target.value;
+    if (field === 'end' || field === 'encounter') updateEndingControls(scene);
     if (['title', 'place', 'end'].includes(field)) {
       const current = sceneList.querySelector('[aria-current]');
       if (current) {
@@ -261,11 +283,10 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', event => {
   const target = event.target;
-  if (target.dataset.clueField === 'name' || target.dataset.choiceField === 'action' || target.dataset.field === 'end') {
+  if (target.dataset.clueField === 'name' || target.dataset.choiceField === 'action') {
     const index = target.closest('[data-choice-index]')?.dataset.choiceIndex;
     renderEditor();
     if (index !== undefined) editor.querySelector(`[data-choice-index="${index}"] [data-choice-field="action"]`).focus();
-    if (target.dataset.field === 'end') editor.querySelector('[data-field="end"]').focus();
   }
 });
 
@@ -273,9 +294,20 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
   const scene = draft.scenes[selected];
-  const { scene: sceneId, move } = button.dataset;
+  const { scene: sceneId, move, clearEnding } = button.dataset;
   const row = button.closest('[data-choice-index]');
   if (sceneId) selectScene(sceneId);
+  else if (clearEnding && Object.hasOwn(draft.scenes, clearEnding)) {
+    draft.scenes[clearEnding].end = false;
+    if (selected === clearEnding) {
+      updateEndingControls(draft.scenes[clearEnding]);
+      $('#editor-title').focus();
+    } else {
+      selectScene(clearEnding);
+    }
+    refresh();
+    notify('Ending cleared. Your story text and choices are still in the draft.');
+  }
   else if (button.id === 'add-scene') {
     const id = newId(draft.scenes, 'scene');
     draft.scenes[id] = { title: 'Untitled scene', place: '', mood: 'town', paragraphs: [''], choices: [] };

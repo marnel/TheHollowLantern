@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { publicFiles } from '../game-http.mjs';
 import { isGameMasterPath } from '../gm-auth.mjs';
-import { createDraft } from '../game/draft.mjs';
+import { canEndScene, checkDraft, createDraft } from '../game/draft.mjs';
 import { decodeSave, newGame } from '../game/engine.mjs';
 import { storyResponse } from '../story-publishing.mjs';
 
@@ -120,4 +120,21 @@ test('An unavailable story store is distinguishable from an unpublished story', 
   const request = new Request('https://lantern.example/story.json');
   assert.equal((await storyResponse(request, '/story.json', null)).status, 503);
   assert.equal((await (await storyResponse(request, '/story.json', { readStory: () => null })).json()).revision, null);
+});
+
+test('Text edits and undo keep the opening playable, and an accidental ending can be cleared', () => {
+  const draft = createDraft();
+  const opening = draft.scenes.gate;
+  const original = opening.paragraphs[0];
+  const choices = structuredClone(opening.choices);
+  assert.equal(canEndScene(opening), false);
+  opening.paragraphs[0] = 'A new sentence in the opening.';
+  assert.deepEqual(checkDraft(draft), []);
+  opening.paragraphs[0] = original;
+  opening.end = true;
+  assert.equal(checkDraft(draft).find(issue => issue.scene === 'gate')?.code, 'ending-conflict');
+  opening.end = false;
+  assert.deepEqual(checkDraft(draft), []);
+  assert.deepEqual(opening.choices, choices);
+  assert.equal(canEndScene(draft.scenes.living), true);
 });

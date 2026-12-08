@@ -57,6 +57,10 @@ export function clueLabels(draft) {
   };
 }
 
+export function canEndScene(scene) {
+  return !scene.encounter && !scene.choices?.length;
+}
+
 function sceneLinks(scene) {
   if (scene.encounter === 'combat') return ['bell', 'fallen'];
   return (scene.choices ?? []).flatMap(choice => choice.action === 'beginFight' ? ['combat'] : choice.to ? [choice.to] : []);
@@ -78,7 +82,12 @@ export function checkDraft(draft) {
     if (!Object.hasOwn(moods, scene.mood)) report('Choose an illustration mood.', id);
     if (scene.encounter && !Object.hasOwn(encounters, scene.encounter)) report('Choose a supported encounter.', id);
     if ((id === 'combat') !== (scene.encounter === 'combat')) report('Use the existing Combat scene for the bellwarden fight.', id);
-    if (scene.end && (scene.encounter || scene.choices?.length)) report('Remove choices and encounters from this ending.', id);
+    if (scene.end && !canEndScene(scene)) {
+      issues.push({
+        scene: id, level: 'error', code: 'ending-conflict',
+        message: 'This ending still has choices or an encounter. Clear “This scene ends the chapter” to keep them.',
+      });
+    }
     if (!scene.end && scene.encounter !== 'combat' && !scene.choices?.length) report('Add a choice or mark this scene as an ending.', id);
     if (scene.encounter === 'combat' && scene.choices?.length) report('Combat moves provide the exits for this scene. Remove its story choices.', id);
     if (scene.encounter === 'combat' && (!knownScene('bell') || !knownScene('fallen'))) report('Combat needs both the bell and fallen scenes.', id);
