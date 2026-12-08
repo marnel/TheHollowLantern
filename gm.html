@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101016">
+  <title>Game Master · The Hollow Lantern</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./gm.css">
+  <script type="module" src="./game/gm.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#composition">Skip to scene editor</a>
+  <header class="masthead">
+    <div class="mast-inner gm-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><i></i></div>
+        <div><div class="brand-name">The Hollow Lantern</div><div class="brand-label">GAME MASTER</div></div>
+      </div>
+      <div class="mast-tools">
+        <span class="save-status" id="draft-status" role="status"></span>
+        <a class="gm-link" href="./index.html">Back to game</a>
+        <form id="gm-sign-out" method="post" action="./gm-logout"><button type="submit" class="gm-secondary">Sign out</button></form>
+      </div>
+    </div>
+  </header>
+  <main class="layout author-layout">
+    <div class="studio-heading">
+      <div><div class="chapter-line"><span class="chapter-label">CHAPTER ONE</span><span class="divider"></span><span>THE TOWN THAT FORGOT</span></div>
+        <h1>Story workshop</h1>
+        <p>Write, connect, and playtest scenes in your browser draft.</p>
+      </div>
+      <div class="studio-actions">
+        <button type="button" class="gm-secondary" id="import-button">Import draft</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+        <button type="button" class="gm-secondary" id="export-draft">Export draft</button>
+        <button type="button" class="primary" id="export-story">Export game story</button>
+      </div>
+    </div>
+    <p id="workshop-message" class="workshop-message" role="status" hidden></p>
+    <div class="workshop-grid">
+      <aside class="panel scene-browser" aria-labelledby="scenes-heading">
+        <div class="section-line"><h2 id="scenes-heading">Scenes</h2><button type="button" class="gm-secondary" id="add-scene">Add scene</button></div>
+        <label class="search-label">Find a scene <input id="scene-search" type="search" placeholder="Title, location, or ID"></label>
+        <div id="scene-list" class="scene-list"></div>
+      </aside>
+      <div class="workshop-main">
+        <section class="panel composition" id="composition" tabindex="-1" aria-label="Scene editor"></section>
+        <details class="panel workshop-details" id="clue-panel">
+          <summary>Story clues</summary>
+          <p>Grant custom clues through choices to add an entry to the player’s journal and unlock later choices.</p>
+          <div id="clue-list"></div>
+          <button type="button" class="gm-secondary" id="add-clue">Add clue</button>
+        </details>
+        <details class="panel workshop-details" id="story-check">
+          <summary>Story check <span id="issue-count"></span></summary>
+          <div id="issues"></div>
+        </details>
+      </div>
+    </div>
+  </main>
+  <dialog id="playtest-dialog" aria-labelledby="playtest-title">
+    <div class="dialog-head"><h2 id="playtest-title">Playtest scene</h2><form method="dialog"><button type="submit" class="close" aria-label="Close">×</button></form></div>
+    <div id="playtest-options"></div>
+  </dialog>
+</body>
+</html>

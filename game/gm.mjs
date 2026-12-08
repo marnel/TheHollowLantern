@@ -1,0 +1,330 @@
+import { checkDraft, clueLabels, createDraft, decodeDraft, draftKey, encounters, moods, previewKey, storyModule } from './draft.mjs';
+import { storyEffects } from './engine.mjs';
+
+const $ = selector => document.querySelector(selector);
+const escape = value => String(value).replace(/[&<>"']/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[character]);
+const fixedScenes = new Set(['gate', 'combat', 'bell', 'fallen']);
+const status = $('#draft-status');
+const editor = $('#composition');
+const sceneList = $('#scene-list');
+const clueList = $('#clue-list');
+const previewDialog = $('#playtest-dialog');
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload();
+});
+$('#gm-sign-out').addEventListener('submit', () => {
+  try {
+    sessionStorage.removeItem(previewKey);
+  } catch {
+    // The server still ends the sign-in session if browser storage is unavailable.
+  }
+});
+
+let draft = createDraft();
+let savedDraft = null;
+try {
+  savedDraft = localStorage.getItem(draftKey);
+  if (savedDraft) draft = decodeDraft(savedDraft);
+  setStatus(savedDraft ? 'Draft saved here' : 'Browser draft', true);
+} catch {
+  setStatus('Draft could not load', false);
+  notify('The editor opened a fresh copy. Import a draft file to restore earlier work.');
+}
+const requestedScene = new URLSearchParams(location.search).get('scene');
+let selected = requestedScene && Object.hasOwn(draft.scenes, requestedScene) ? requestedScene : 'gate';
+
+function setStatus(text, ready) {
+  if (status.textContent !== text) status.textContent = text;
+  status.classList.toggle('ready', ready);
+}
+
+function notify(text) {
+  const message = $('#workshop-message');
+  message.hidden = !text;
+  message.textContent = text;
+  if (text) message.scrollIntoView({ block: 'nearest' });
+}
+
+function saveDraft(replace = false) {
+  try {
+    if (!replace && localStorage.getItem(draftKey) !== savedDraft) {
+      setStatus('Draft changed in another tab', false);
+      return false;
+    }
+    const snapshot = JSON.stringify(draft);
+    localStorage.setItem(draftKey, snapshot);
+    savedDraft = snapshot;
+    setStatus('Draft saved here', true);
+    return true;
+  } catch {
+    setStatus('Draft save unavailable', false);
+    return false;
+  }
+}
+
+function options(values, current, emptyLabel) {
+  const entries = Object.entries(values);
+  if (emptyLabel) entries.unshift(['', emptyLabel]);
+  if (current && !Object.hasOwn(values, current)) entries.unshift([current, `Unavailable · ${current}`]);
+  return entries.map(([value, label]) =>
+    `<option value="${escape(value)}"${value === current ? ' selected' : ''}>${escape(label)}</option>`).join('');
+}
+
+function selectScene(id, focus = true) {
+  if (!Object.hasOwn(draft.scenes, id)) return;
+  selected = id;
+  const url = new URL(location.href);
+  url.searchParams.set('scene', id);
+  history.replaceState(null, '', url);
+  renderScenes();
+  renderEditor();
+  if (focus) $('#editor-title').focus();
+}
+
+function renderScenes() {
+  const filter = $('#scene-search').value.trim().toLowerCase();
+  const list = Object.entries(draft.scenes).filter(([id, scene]) =>
+    `${id} ${scene.title} ${scene.place}`.toLowerCase().includes(filter));
+  sceneList.innerHTML = list.length ? list.map(([id, scene]) =>
+    `<button type="button" class="scene-option" data-scene="${id}"${selected === id ? ' aria-current="true"' : ''}>
+      <strong>${escape(scene.title.trim() || 'Untitled scene')}</strong>
+      <span>${id === 'gate' ? 'Opening scene' : scene.end ? 'Ending' : escape(scene.place.trim() || id)}</span>
+    </button>`).join('') : '<p>No scenes match your search.</p>';
+}
+
+function renderEditor() {
+  const scene = draft.scenes[selected];
+  const destinations = Object.fromEntries(Object.entries(draft.scenes)
+    .filter(([id]) => id !== 'combat').map(([id, item]) => [id, `${item.title.trim() || 'Untitled scene'} · ${id}`]));
+  const customClues = Object.fromEntries(Object.entries(draft.clues).map(([id, clue]) => [id, clue.name.trim() || id]));
+  const flags = clueLabels(draft);
+  editor.innerHTML = `<div class="section-line editor-heading">
+    <div><div class="eyebrow">SCENE EDITOR</div><h2 id="editor-title" tabindex="-1">${escape(scene.title.trim() || 'Untitled scene')}</h2><code>${selected}</code></div>
+    <button type="button" class="primary" id="playtest">Playtest scene</button>
+  </div>
+  <div class="editor-fields">
+    <label>Scene title <input id="scene-title-field" data-field="title" value="${escape(scene.title)}"></label>
+    <label>Location <input data-field="place" value="${escape(scene.place)}"></label>
+    <label>Illustration mood <select data-field="mood">${options(moods, scene.mood)}</select></label>
+    <label>Encounter <select data-field="encounter"${selected === 'combat' ? ' disabled' : ''}>${options(
+      selected === 'combat' ? { combat: encounters.combat } : { shop: encounters.shop, dice: encounters.dice },
+      scene.encounter ?? '', selected === 'combat' ? '' : 'None')}</select></label>
+    <label class="check-field editor-wide"><input type="checkbox" data-field="end"${scene.end ? ' checked' : ''}> This scene ends the chapter</label>
+    <label class="editor-wide">Story text <span class="field-hint">Use a blank line between paragraphs.</span>
+      <textarea data-field="paragraphs" rows="9">\n${escape(scene.paragraphs.join('\n\n'))}</textarea>
+    </label>
+  </div>
+  <div class="choice-editor">
+    <div class="section-line"><h3>Choices</h3><button type="button" class="gm-secondary" id="add-choice"${scene.end || selected === 'combat' ? ' disabled' : ''}>Add choice</button></div>
+    ${(scene.choices ?? []).map((choice, index, list) => `<fieldset class="choice-editor-card" data-choice-index="${index}">
+      <legend>Choice ${index + 1}</legend>
+      <div class="editor-fields">
+        <label>Choice text <input data-choice-field="label" value="${escape(choice.label)}"></label>
+        <label>Supporting line <input data-choice-field="detail" value="${escape(choice.detail ?? '')}"></label>
+        <label>Destination <select data-choice-field="to"${choice.action === 'beginFight' ? ' disabled' : ''}>${options(destinations, choice.to ?? '', choice.action === 'beginFight' ? 'Combat, set by effect' : 'Choose a scene')}</select></label>
+        <label>Game effect <select data-choice-field="action">${options(storyEffects, choice.action ?? '', 'None')}</select></label>
+        <label>Requires clue <select data-choice-field="requires">${options(flags, choice.requires ?? '', 'None')}</select></label>
+        <label>Grants clue <select data-choice-field="grant">${options(customClues, choice.grant ?? '', 'None')}</select></label>
+      </div>
+      <div class="choice-tools">
+        <button type="button" class="gm-secondary" data-move="-1"${index === 0 ? ' disabled' : ''}>Move up</button>
+        <button type="button" class="gm-secondary" data-move="1"${index === list.length - 1 ? ' disabled' : ''}>Move down</button>
+        <button type="button" class="gm-secondary danger" data-remove-choice>Remove choice</button>
+      </div>
+    </fieldset>`).join('')}
+    ${scene.end ? '<p>Readers finish the chapter here.</p>' : selected === 'combat' ? '<p>The fight leads to the bell on victory and the keeper’s mercy on defeat.</p>' : ''}
+  </div>
+  ${fixedScenes.has(selected) ? '' : '<button type="button" class="gm-secondary danger" id="delete-scene">Delete scene</button>'}`;
+}
+
+function renderClues() {
+  clueList.innerHTML = Object.entries(draft.clues).map(([id, clue]) => `<fieldset class="choice-editor-card" data-clue="${id}">
+    <legend>${id}</legend><div class="editor-fields">
+      <label>Clue name <input data-clue-field="name" value="${escape(clue.name)}"></label>
+      <label>Journal entry <textarea data-clue-field="journal" rows="2">\n${escape(clue.journal ?? '')}</textarea></label>
+    </div><button type="button" class="gm-secondary danger" data-remove-clue>Remove clue</button>
+  </fieldset>`).join('');
+}
+
+function renderIssues(issues = checkDraft(draft)) {
+  const errors = issues.filter(issue => issue.level === 'error').length;
+  const warnings = issues.length - errors;
+  $('#issue-count').textContent = issues.length ? `${errors} errors · ${warnings} warnings` : 'No issues';
+  $('#issues').innerHTML = issues.length ? `<ul>${issues.map(({ scene, message, level }) => {
+    const label = scene ? draft.scenes[scene].title.trim() || scene : '';
+    return `<li><strong class="${level}">${level === 'error' ? 'Error' : 'Warning'}</strong>
+      ${scene ? `<button type="button" class="text-button issue-scene" data-scene="${scene}">${escape(label)}</button>` : ''}
+      <span>${escape(message)}</span></li>`;
+  }).join('')}</ul>` : '<p>All scene links are valid and every scene has a link path from the opening.</p>';
+}
+
+function validate() {
+  const issues = checkDraft(draft);
+  if (!issues.some(issue => issue.level === 'error')) return true;
+  renderIssues(issues);
+  $('#story-check').open = true;
+  $('#story-check').querySelector('summary').focus();
+  return false;
+}
+
+function newId(collection, base) {
+  let suffix = 1;
+  while (Object.hasOwn(collection, `${base}-${suffix}`)) suffix += 1;
+  return `${base}-${suffix}`;
+}
+
+function refresh(replace = false) {
+  const saved = saveDraft(replace);
+  renderScenes();
+  renderClues();
+  renderIssues();
+  return saved;
+}
+
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$('#scene-search').addEventListener('input', renderScenes);
+document.addEventListener('input', event => {
+  const target = event.target;
+  const { field, choiceField, clueField } = target.dataset;
+  const scene = draft.scenes[selected];
+  if (field) {
+    scene[field] = field === 'paragraphs' ? target.value.split(/\r?\n[ \t]*\r?\n/) : field === 'end' ? target.checked : target.value;
+    if (['title', 'place', 'end'].includes(field)) {
+      const current = sceneList.querySelector('[aria-current]');
+      if (current) {
+        current.querySelector('strong').textContent = scene.title.trim() || 'Untitled scene';
+        current.querySelector('span').textContent = selected === 'gate' ? 'Opening scene' : scene.end ? 'Ending' : scene.place.trim() || selected;
+      }
+      $('#editor-title').textContent = scene.title.trim() || 'Untitled scene';
+    }
+  } else if (choiceField) {
+    const choice = scene.choices[target.closest('[data-choice-index]').dataset.choiceIndex];
+    choice[choiceField] = target.value;
+    if (choiceField === 'action' && target.value === 'beginFight') choice.to = '';
+  } else if (clueField) {
+    draft.clues[target.closest('[data-clue]').dataset.clue][clueField] = target.value;
+  } else return;
+  saveDraft();
+  renderIssues();
+});
+
+document.addEventListener('change', event => {
+  const target = event.target;
+  if (target.dataset.clueField === 'name' || target.dataset.choiceField === 'action' || target.dataset.field === 'end') {
+    const index = target.closest('[data-choice-index]')?.dataset.choiceIndex;
+    renderEditor();
+    if (index !== undefined) editor.querySelector(`[data-choice-index="${index}"] [data-choice-field="action"]`).focus();
+    if (target.dataset.field === 'end') editor.querySelector('[data-field="end"]').focus();
+  }
+});
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const scene = draft.scenes[selected];
+  const { scene: sceneId, move } = button.dataset;
+  const row = button.closest('[data-choice-index]');
+  if (sceneId) selectScene(sceneId);
+  else if (button.id === 'add-scene') {
+    const id = newId(draft.scenes, 'scene');
+    draft.scenes[id] = { title: 'Untitled scene', place: '', mood: 'town', paragraphs: [''], choices: [] };
+    $('#scene-search').value = '';
+    selectScene(id, false);
+    refresh();
+    $('#scene-title-field').select();
+  } else if (button.id === 'delete-scene') {
+    if (fixedScenes.has(selected) || !window.confirm(`Delete “${scene.title}” from this draft? Links to it will need a new destination.`)) return;
+    delete draft.scenes[selected];
+    selectScene('gate');
+    refresh();
+  } else if (button.id === 'add-choice') {
+    (scene.choices ??= []).push({ label: '', glyph: '◇' });
+    renderEditor();
+    refresh();
+    editor.querySelector(`[data-choice-index="${scene.choices.length - 1}"] input`).focus();
+  } else if (row && (move || button.hasAttribute('data-remove-choice'))) {
+    const index = Number(row.dataset.choiceIndex);
+    const [choice] = scene.choices.splice(index, 1);
+    if (move) scene.choices.splice(index + Number(move), 0, choice);
+    renderEditor();
+    refresh();
+    const next = move ? index + Number(move) : Math.min(index, scene.choices.length - 1);
+    (editor.querySelector(`[data-choice-index="${next}"] input`) ?? $('#add-choice')).focus();
+  } else if (button.id === 'add-clue') {
+    const id = newId(draft.clues, 'clue');
+    draft.clues[id] = { name: '', journal: '' };
+    renderEditor();
+    refresh();
+    clueList.querySelector(`[data-clue="${id}"] input`).focus();
+  } else if (button.hasAttribute('data-remove-clue')) {
+    const id = button.closest('[data-clue]').dataset.clue;
+    if (!window.confirm(`Remove “${draft.clues[id].name || id}” from this draft? Choices that use it will need updating.`)) return;
+    delete draft.clues[id];
+    renderEditor();
+    refresh();
+    $('#add-clue').focus();
+  } else if (button.id === 'import-button') $('#import-file').click();
+  else if (button.id === 'export-draft') download('hollow-lantern-draft.json', JSON.stringify(draft, null, 2), 'application/json');
+  else if (button.id === 'export-story' && validate()) {
+    download('story.mjs', storyModule(draft), 'text/javascript');
+    notify('Replace game/story.mjs with the downloaded file to make this the playable chapter.');
+  } else if (button.id === 'playtest' && validate()) showPlaytest();
+});
+
+$('#import-file').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const imported = decodeDraft(await file.text());
+    if (!window.confirm('Replace the current browser draft with the imported file?')) return;
+    draft = imported;
+    $('#scene-search').value = '';
+    selectScene('gate');
+    notify(refresh(true) ? 'Draft imported.' : 'Draft opened for this session. Export it to keep a copy.');
+  } catch {
+    notify('This file could not be read as a Hollow Lantern draft. Choose a JSON file exported from Game Master.');
+  }
+});
+
+function showPlaytest() {
+  const flags = Object.entries(clueLabels(draft));
+  $('#playtest-options').innerHTML = `<p>Start at <strong>${escape(draft.scenes[selected].title)}</strong> with fresh player stats.</p>
+    <form id="preview-form">
+      ${flags.length ? `<fieldset><legend>Start with clues</legend>${flags.map(([id, name]) =>
+        `<label class="check-field"><input type="checkbox" name="flags" value="${id}"> ${escape(name)}</label>`).join('')}</fieldset>` : ''}
+      <p id="preview-error" role="status" hidden></p><button class="primary" type="submit">Start playtest</button>
+    </form>`;
+  previewDialog.showModal();
+}
+
+previewDialog.addEventListener('submit', event => {
+  if (event.target.id !== 'preview-form') return;
+  event.preventDefault();
+  const flags = new FormData(event.target).getAll('flags');
+  try {
+    if (!saveDraft()) throw new Error('Could not save the current draft');
+    sessionStorage.setItem(previewKey, JSON.stringify({ draft, start: selected, flags }));
+    location.href = './index.html?playtest';
+  } catch {
+    const error = $('#preview-error');
+    error.hidden = false;
+    error.textContent = 'The editor could not save this playtest. Close this dialog and export your draft to keep a copy.';
+  }
+});
+
+renderScenes();
+renderEditor();
+renderClues();
+renderIssues();

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101016">
+  <meta name="description" content="A branching dark fantasy adventure in a town where the dead still have names to lose.">
+  <title>The Hollow Lantern</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./game/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#story">Skip to the story</a>
+  <header class="masthead">
+    <div class="mast-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><i></i></div>
+        <div><div class="brand-name">The Hollow Lantern</div><div class="brand-label">A STORY ADVENTURE</div></div>
+      </div>
+      <nav aria-label="Game">
+        <button data-view="story" aria-current="page"><span aria-hidden="true">▤</span> Story</button>
+        <button data-view="journal"><span aria-hidden="true">◇</span> Journal</button>
+        <button data-view="inventory"><span aria-hidden="true">▱</span> Inventory</button>
+      </nav>
+      <div class="mast-tools">
+        <span class="save-status" id="save-status"></span>
+      </div>
+    </div>
+  </header>
+  <main class="layout">
+    <div class="chapter-line"><span class="chapter-label">CHAPTER ONE</span><span class="divider"></span><span>THE TOWN THAT FORGOT</span></div>
+    <div class="game-grid">
+      <section class="story-card" id="story" aria-label="Current scene" tabindex="-1"></section>
+      <aside id="sidebar" aria-label="Player status"></aside>
+    </div>
+    <footer><span>THE HOLLOW LANTERN</span><button id="open-settings" class="text-button">Settings</button></footer>
+  </main>
+  <dialog id="overlay" aria-labelledby="dialog-title">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><form method="dialog"><button class="close" aria-label="Close">×</button></form></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="announcer" class="sr-only" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,196 @@
+import { clues, goods, scenes } from './story.mjs';
+
+export const limits = { health: 30, mana: 16 };
+export const saveKey = 'hollow-lantern.v1';
+
+function startFight(state) {
+  state.scene = 'combat';
+  state.fight = { health: 30, turn: 0, log: 'The shadow prepares to sweep.' };
+}
+
+export function newGame(scene = 'gate', flags = []) {
+  const state = {
+    version: 1, scene, health: limits.health, mana: limits.mana, coins: 12,
+    items: { tonic: 1, salt: 0 }, flags: Object.fromEntries(flags.map(flag => [flag, true])), journal: [], fight: null, dice: null,
+  };
+  if (scene === 'combat') startFight(state);
+  return state;
+}
+
+export function decodeSave(raw) {
+  const state = JSON.parse(raw);
+  const inRange = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
+  if (state?.version !== 1 || !Object.hasOwn(scenes, state.scene)
+    || !inRange(state.health, limits.health) || !inRange(state.mana, limits.mana)
+    || !inRange(state.coins, Number.MAX_SAFE_INTEGER)
+    || !Object.keys(goods).every(item => inRange(state.items?.[item], Number.MAX_SAFE_INTEGER))
+    || !state.flags || !Array.isArray(state.journal)
+    || !state.journal.every(entry => typeof entry === 'string')
+    || (state.scene === 'combat' && (!inRange(state.fight?.health, 30) || state.fight.health === 0
+      || !inRange(state.fight.turn, Number.MAX_SAFE_INTEGER) || typeof state.fight.log !== 'string'))
+    || (state.dice !== null && (!Array.isArray(state.dice) || state.dice.length !== 2
+      || !state.dice.every(die => inRange(die, 6) && die >= 1)))) {
+    throw new Error('Invalid game save');
+  }
+  return state;
+}
+
+export function choicesFor(state, story = scenes) {
+  return (story[state.scene].choices ?? []).filter(choice =>
+    !choice.requires || (Object.hasOwn(state.flags, choice.requires) && state.flags[choice.requires]));
+}
+
+export function attackIntent(turn) {
+  return turn % 3 === 1 ? { name: 'Bell strike', damage: 10 } : { name: 'Shadow sweep', damage: 5 };
+}
+
+function record(state, flag, entry) {
+  if (!state.flags[flag]) state.journal.push(entry);
+  state.flags[flag] = true;
+}
+
+const choiceActions = {
+  learnNotice(state) {
+    record(state, 'notice', 'Mara’s notice says a single toll is for the living and two are for the lost. The handwriting may persuade the keeper.');
+  },
+  learnRiver(state) {
+    record(state, 'river', 'I found Mara under the river’s seventh arch. She is trying to keep my name from the bell.');
+  },
+  passWatch(state) {
+    record(state, 'passed', 'The keeper recognized Mara’s words. He opened the tower door himself.');
+  },
+  closeChapter(state) {
+    record(state, 'ended', 'I made my choice at the bell. My first night in Vesper Hollow is over.');
+  },
+  recover(state) {
+    state.health = limits.health;
+    state.mana = limits.mana;
+  },
+  beginFight: startFight,
+};
+
+export const storyEffects = {
+  learnNotice: 'Record Mara’s notice',
+  learnRiver: 'Record the river discovery',
+  passWatch: 'Record passing the keeper',
+  closeChapter: 'Record finishing the chapter',
+  recover: 'Restore health and mana',
+  beginFight: 'Start the bellwarden fight',
+};
+
+export const storyFlags = {
+  notice: 'Mara’s notice', river: 'River discovery', passed: 'Passed the keeper',
+  ended: 'Finished the chapter', victory: 'Defeated the bellwarden',
+};
+
+export function availableCombatMoves(state) {
+  return [
+    { id: 'strike', label: 'Strike', detail: 'Deal 6 damage.', glyph: '⚔' },
+    { id: 'spark', label: 'Lantern spark', detail: 'Deal 11 damage · 5 mana', glyph: '✧', disabled: state.mana < 5 },
+    { id: 'guard', label: 'Guard', detail: 'Reduce damage by 8 · regain 4 mana', glyph: '⬡' },
+    { id: 'tonic', label: 'Drink tonic', detail: `${state.items.tonic} left · heal up to 12`, glyph: '♥', disabled: !state.items.tonic || state.health === limits.health },
+    { id: 'salt', label: 'Throw bell salt', detail: `${state.items.salt} left · deal 4 and stop the next attack`, glyph: '◇', disabled: !state.items.salt },
+  ];
+}
+
+function fightTurn(state, move) {
+  const { fight } = state;
+  let damage = 0;
+  const intent = attackIntent(fight.turn);
+  let incoming = intent.damage;
+  let log;
+  switch (move) {
+    case 'strike':
+      damage = 6;
+      log = 'Your blade cuts through the shadow.';
+      break;
+    case 'spark':
+      state.mana -= 5;
+      damage = 11;
+      log = 'A lantern spark tears a hole in the shadow.';
+      break;
+    case 'guard':
+      state.mana = Math.min(limits.mana, state.mana + 4);
+      incoming = Math.max(0, incoming - 8);
+      log = 'You brace and catch your breath.';
+      break;
+    case 'tonic':
+      state.items.tonic -= 1;
+      state.health = Math.min(limits.health, state.health + 12);
+      log = 'The redroot warms you from within.';
+      break;
+    case 'salt':
+      state.items.salt -= 1;
+      damage = 4;
+      incoming = 0;
+      log = 'The salt scatters the shadow’s attack.';
+      break;
+  }
+  fight.health = Math.max(0, fight.health - damage);
+  if (fight.health === 0) {
+    state.coins += 5;
+    state.fight = null;
+    state.scene = 'bell';
+    record(state, 'victory', 'I broke the keeper’s shadow. He left five copper on the stairs and held the door for me.');
+    return 'The shadow dissolves. You gain 5 copper.';
+  }
+  state.health = Math.max(0, state.health - incoming);
+  if (state.health === 0) {
+    state.fight = null;
+    state.scene = 'fallen';
+    return 'The keeper calls his shadow back.';
+  }
+  fight.turn += 1;
+  fight.log = `${log} ${incoming ? `${intent.name} deals ${incoming} damage.` : 'You take no damage.'}`;
+  return fight.log;
+}
+
+export function advance(current, event, random = Math.random, story = scenes, storyClues = clues) {
+  const state = structuredClone(current);
+  let message = '';
+  const reject = () => ({ state: current, message: '' });
+  switch (event.type) {
+    case 'choose': {
+      const choice = choicesFor(state, story)[event.index];
+      if (!choice) return reject();
+      if (choice.action) choiceActions[choice.action](state);
+      if (choice.grant && Object.hasOwn(storyClues, choice.grant)) {
+        const clue = storyClues[choice.grant];
+        record(state, choice.grant, clue.journal || clue.name);
+      }
+      if (choice.to) state.scene = choice.to;
+      break;
+    }
+    case 'buy': {
+      if (story[state.scene].encounter !== 'shop' || !Object.hasOwn(goods, event.item)) return reject();
+      const item = goods[event.item];
+      if (state.coins < item.price) return reject();
+      state.coins -= item.price;
+      state.items[event.item] += 1;
+      message = `Purchased ${item.name.toLowerCase()}.`;
+      break;
+    }
+    case 'roll': {
+      if (story[state.scene].encounter !== 'dice' || state.coins < 2) return reject();
+      state.dice = Array.from({ length: 2 }, () => 1 + Math.floor(random() * 6));
+      const total = state.dice[0] + state.dice[1];
+      state.coins += total >= 7 ? 2 : -2;
+      message = `Rolled ${total}. ${total >= 7 ? 'You receive 4 copper.' : 'The boy keeps your stake.'}`;
+      break;
+    }
+    case 'combat': {
+      if (state.scene !== 'combat' || !availableCombatMoves(state).some(move => move.id === event.move && !move.disabled)) return reject();
+      message = fightTurn(state, event.move);
+      break;
+    }
+    case 'heal':
+      if (!state.items.tonic || state.health === limits.health || ['combat', 'fallen'].includes(state.scene) || story[state.scene].end) return reject();
+      state.items.tonic -= 1;
+      state.health = Math.min(limits.health, state.health + 12);
+      message = `Redroot tonic used. Health is ${state.health} out of ${limits.health}.`;
+      break;
+    default:
+      return reject();
+  }
+  return { state, message };
+}
