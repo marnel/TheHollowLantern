@@ -2,6 +2,8 @@ import { advance, attackIntent, availableCombatMoves, choicesFor, decodeSave, kn
 import { goods } from './story.mjs';
 import { checkDraft, clueLabels, createDraft, decodeDraft, decodeLiveStory, liveStoryCacheKey, moods, previewKey, readLiveStory } from './draft.mjs';
 import { animateBattleTurn, renderBattlefield } from './battle.mjs';
+import { mapForPlayer } from './atlas.mjs';
+import { renderPlayerMap } from './map-view.mjs';
 
 const story = document.querySelector('#story');
 const sidebar = document.querySelector('#sidebar');
@@ -58,9 +60,10 @@ if (!previewRequested) {
   }
 }
 const activeDraft = playtest?.draft ?? liveStory?.draft ?? createDraft();
-const { scenes: activeScenes, clues: activeClues } = activeDraft;
+const { scenes: activeScenes, clues: activeClues, map } = activeDraft;
 let state = freshState();
 let popup = '';
+let mapArea;
 let chapterMessage = '';
 let chapterClueFound = false;
 let largeType = false;
@@ -186,7 +189,12 @@ function renderStory() {
 
 function renderDialog() {
   const title = document.querySelector('#dialog-title');
-  if (popup === 'journal') {
+  if (popup === 'map') {
+    title.textContent = 'Map';
+    const exploration = mapForPlayer(map, state);
+    if (!exploration.areas.includes(mapArea)) mapArea = map.locations[exploration.current]?.area ?? exploration.areas[0];
+    dialogBody.innerHTML = renderPlayerMap(map, exploration, mapArea);
+  } else if (popup === 'journal') {
     title.textContent = 'Journal';
     dialogBody.innerHTML = `${evidenceForm()}
       <p class="journal-entry">I heard Mara call to me from the bridge at Vesper Hollow.</p>
@@ -251,7 +259,9 @@ function setActiveView(view) {
 
 function showDialog(view) {
   popup = view;
-  setActiveView(['journal', 'inventory'].includes(view) ? view : 'story');
+  overlay.dataset.view = view;
+  if (view === 'map') mapArea = undefined;
+  setActiveView(['journal', 'inventory', 'map'].includes(view) ? view : 'story');
   renderDialog();
   if (!overlay.open) overlay.showModal();
   else overlay.querySelector('.close').focus();
@@ -317,6 +327,11 @@ document.addEventListener('click', event => {
     if (overlay.open) overlay.close();
     focusScene();
   } else if (view) showDialog(view);
+  else if (popup === 'map' && button.hasAttribute('data-map-area')) {
+    mapArea = button.dataset.mapArea;
+    renderDialog();
+    dialogBody.querySelector('[data-map-area][aria-pressed="true"]')?.focus();
+  }
   else if (button.hasAttribute('data-open-evidence')) showDialog('journal');
   else if (button.id === 'open-settings') showDialog('settings');
   else if (choice !== undefined) dispatch({ type: 'choose', index: Number(choice) }, button.id);

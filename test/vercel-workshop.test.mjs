@@ -82,6 +82,7 @@ test('The Vercel function handles login, editor assets, playtest and sign-out th
   assert.equal(original.revision, null);
   const draft = createDraft();
   draft.scenes.gate.title = 'A new lantern';
+  draft.map.locations.gate.name = 'The Old Gate';
   const publish = (expectedRevision, authHeaders = headers, story = draft) => send('/gm-publish', {
     method: 'POST',
     headers: { ...authHeaders, 'Content-Type': 'application/json' },
@@ -94,6 +95,7 @@ test('The Vercel function handles login, editor assets, playtest and sign-out th
   assert.deepEqual(await (await send('/story.json')).json(), original);
   const published = await (await publish(null)).json();
   assert.equal(published.draft.scenes.gate.title, 'A new lantern');
+  assert.equal(published.draft.map.locations.gate.name, 'The Old Gate');
   const publicStory = await send('/story.json');
   assert.equal(publicStory.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await publicStory.json(), published);

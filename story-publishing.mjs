@@ -51,8 +51,8 @@ export async function storyResponse(request, path, store) {
     const payload = await readPayload(request);
     expectedRevision = payload?.expectedRevision;
     if (!isStoryRevision(expectedRevision)) throw new Error('Invalid base revision');
-    const { version, scenes, clues } = decodeDraft(JSON.stringify(payload.draft));
-    draft = { version, scenes, clues };
+    const { version, scenes, clues, map } = decodeDraft(JSON.stringify(payload.draft));
+    draft = { version, scenes, clues, map };
   } catch (error) {
     return error instanceof RangeError
       ? json({ error: 'This draft is too large to publish.' }, 413)

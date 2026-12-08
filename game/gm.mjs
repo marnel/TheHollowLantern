@@ -1,5 +1,7 @@
 import { canEndScene, checkDraft, clueLabels, createDraft, decodeDraft, decodeLiveStory, draftKey, encounters, moods, previewKey, readLiveStory, storyModule } from './draft.mjs';
 import { storyEffects } from './engine.mjs';
+import { mapStyles } from './atlas.mjs';
+import { mapDrawing } from './map-view.mjs';
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value).replace(/[&<>"']/g, character => ({
@@ -148,10 +150,12 @@ function renderEditor() {
   <div class="editor-fields">
     <label>Scene title <input id="scene-title-field" data-field="title" value="${escape(scene.title)}"></label>
     <label>Location <input data-field="place" value="${escape(scene.place)}"></label>
+    <label>Map location <select data-scene-location>${options(mapLocationNames(), draft.map.scenes[selected] ?? '', 'Unmapped')}</select></label>
     <label>Illustration mood <select data-field="mood">${options(moods, scene.mood)}</select></label>
     <label>Encounter <select data-field="encounter"${selected === 'combat' ? ' disabled' : ''}>${options(
       selected === 'combat' ? { combat: encounters.combat } : { shop: encounters.shop, dice: encounters.dice },
       scene.encounter ?? '', selected === 'combat' ? '' : 'None')}</select></label>
+    ${selected === 'combat' ? `<label>Victory destination <select data-field="victoryTo">${options(destinations, scene.victoryTo ?? '', 'Bell, default')}</select></label>` : ''}
     <div class="editor-wide">
       <label class="check-field"><input type="checkbox" data-field="end" aria-describedby="ending-hint"> This scene ends the chapter</label>
       <p class="field-hint" id="ending-hint" hidden></p>
@@ -179,7 +183,7 @@ function renderEditor() {
       </div>
     </fieldset>`).join('')}
     <p id="ending-info" hidden>Readers finish the chapter here.</p>
-    ${selected === 'combat' ? '<p>The fight leads to the bell on victory and the keeper’s mercy on defeat.</p>' : ''}
+    ${selected === 'combat' ? '<p>Defeat leads to the keeper’s mercy.</p>' : ''}
   </div>
   ${fixedScenes.has(selected) ? '' : '<button type="button" class="gm-secondary danger" id="delete-scene">Delete scene</button>'}`;
   updateEndingControls(scene);
@@ -215,6 +219,63 @@ function renderClues() {
   }).join('');
 }
 
+function mapLocationNames() {
+  return Object.fromEntries(Object.entries(draft.map.locations).map(([id, location]) =>
+    [id, `${location.name || id} · ${draft.map.areas[location.area]?.name || location.area}`]));
+}
+
+function renderMapPreview() {
+  const area = $('#map-preview-area').value;
+  $('#map-preview').innerHTML = Object.hasOwn(draft.map.areas, area) ? mapDrawing(draft.map, area) : '';
+}
+
+function syncMapLabels() {
+  const locations = mapLocationNames();
+  const areas = Object.fromEntries(Object.entries(draft.map.areas).map(([id, area]) => [id, area.name.trim() || id]));
+  for (const select of document.querySelectorAll('[data-scene-location], [data-map-field="from"], [data-map-field="to"]')) {
+    select.innerHTML = options(locations, select.value,
+      select.hasAttribute('data-scene-location') ? 'Unmapped' : 'Choose a location');
+  }
+  for (const select of document.querySelectorAll('#map-preview-area, [data-map-field="area"]')) {
+    select.innerHTML = options(areas, select.value);
+  }
+}
+
+function renderMapEditor() {
+  const { areas, locations, routes } = draft.map;
+  const areaNames = Object.fromEntries(Object.entries(areas).map(([id, area]) => [id, area.name.trim() || id]));
+  const places = mapLocationNames();
+  const flags = clueLabels(draft);
+  const preview = $('#map-preview-area');
+  preview.innerHTML = options(areaNames, preview.value);
+  renderMapPreview();
+  const select = (label, key, values, value, empty) =>
+    `<label>${label}<select data-map-field="${key}">${options(values, value ?? '', empty)}</select></label>`;
+  const text = (label, key, value) => `<label>${label}<input data-map-field="${key}" value="${escape(value ?? '')}"></label>`;
+  const number = (label, key, value) =>
+    `<label>${label}<input type="number" min="0" max="100" step="any" data-map-field="${key}" value="${value}"></label>`;
+  const card = (group, id, label, fields, inUse = false) => `<fieldset class="choice-editor-card" data-map-group="${group}" data-map-id="${id}">
+    <legend>${label} · ${id}</legend><div class="editor-fields">${fields}</div>
+    <div class="choice-tools"><button type="button" class="gm-secondary danger" data-remove-map ${inUse ? 'disabled' : ''}>Remove ${label.toLowerCase()}</button></div>
+    ${group === 'areas' ? `<p class="map-area-hint"${inUse ? '' : ' hidden'}>Move or remove the locations in this area to remove it.</p>` : ''}</fieldset>`;
+  $('#map-editor').innerHTML = [
+    ...Object.entries(areas).map(([id, area]) => card('areas', id, 'Area',
+      text('Area name', 'name', area.name) + select('Map style', 'style', mapStyles, area.style),
+      Object.values(locations).some(location => location.area === id))),
+    ...Object.entries(locations).map(([id, location]) => card('locations', id, 'Location',
+      text('Map label', 'name', location.name) + select('Area', 'area', areaNames, location.area)
+      + number('Across from left (%)', 'x', location.x) + number('Down from top (%)', 'y', location.y)
+      + select('Reveal with clue', 'requires', flags, location.requires, 'When approached')
+      + text('Map note', 'note', location.note))),
+    ...Object.entries(routes).map(([id, route]) => card('routes', id, 'Route',
+      select('From', 'from', places, route.from, 'Choose a location')
+      + select('To', 'to', places, route.to, 'Choose a location')
+      + select('Reveal route with clue', 'requires', flags, route.requires, 'No clue required'))),
+  ].join('');
+  $('[data-add-map="locations"]').disabled = !Object.keys(areas).length;
+  $('[data-add-map="routes"]').disabled = Object.keys(locations).length < 2;
+}
+
 function renderIssues(issues = checkDraft(draft)) {
   const errors = issues.filter(issue => issue.level === 'error').length;
   const warnings = issues.length - errors;
@@ -247,6 +308,7 @@ function refresh(replace = false) {
   const saved = saveDraft(replace);
   renderScenes();
   renderClues();
+  renderMapEditor();
   renderIssues();
   return saved;
 }
@@ -261,11 +323,21 @@ function download(name, content, type) {
 }
 
 $('#scene-search').addEventListener('input', renderScenes);
+$('#map-preview-area').addEventListener('change', renderMapPreview);
 document.addEventListener('input', event => {
   const target = event.target;
-  const { field, choiceField, clueField, clueSource } = target.dataset;
+  const { field, choiceField, clueField, clueSource, mapField } = target.dataset;
   const scene = draft.scenes[selected];
-  if (field) {
+  if (mapField) {
+    const { mapGroup, mapId } = target.closest('[data-map-group]').dataset;
+    const value = target.type === 'number' ? target.valueAsNumber : target.value;
+    if (target.type === 'number' && (!Number.isFinite(value) || value < 0 || value > 100)) return;
+    draft.map[mapGroup][mapId][mapField] = value;
+    renderMapPreview();
+  } else if (target.hasAttribute('data-scene-location')) {
+    if (target.value) draft.map.scenes[selected] = target.value;
+    else delete draft.map.scenes[selected];
+  } else if (field) {
     scene[field] = field === 'paragraphs' ? target.value.split(/\r?\n[ \t]*\r?\n/) : field === 'end' ? target.checked : target.value;
     if (field === 'end' || field === 'encounter') updateEndingControls(scene);
     if (['title', 'place', 'end'].includes(field)) {
@@ -293,9 +365,24 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', event => {
   const target = event.target;
+  if (target.dataset.mapField) {
+    const { mapGroup, mapId } = target.closest('[data-map-group]').dataset;
+    const key = target.dataset.mapField;
+    if (key === 'name') syncMapLabels();
+    if (target.type === 'number') target.value = draft.map[mapGroup][mapId][key];
+    if (key === 'area') {
+      for (const card of document.querySelectorAll('[data-map-group="areas"]')) {
+        const inUse = Object.values(draft.map.locations).some(location => location.area === card.dataset.mapId);
+        card.querySelector('[data-remove-map]').disabled = inUse;
+        card.querySelector('.map-area-hint').hidden = !inUse;
+      }
+    }
+    return;
+  }
   if (target.dataset.clueField === 'name' || target.dataset.choiceField === 'action') {
     const index = target.closest('[data-choice-index]')?.dataset.choiceIndex;
     renderEditor();
+    if (target.dataset.clueField) renderMapEditor();
     if (index !== undefined) editor.querySelector(`[data-choice-index="${index}"] [data-choice-field="action"]`).focus();
   }
 });
@@ -306,7 +393,36 @@ document.addEventListener('click', event => {
   const scene = draft.scenes[selected];
   const { scene: sceneId, move, clearEnding } = button.dataset;
   const row = button.closest('[data-choice-index]');
-  if (sceneId) selectScene(sceneId);
+  if (button.dataset.addMap) {
+    const group = button.dataset.addMap;
+    const label = { areas: 'area', locations: 'location', routes: 'route' }[group];
+    const id = newId(draft.map[group], label);
+    const defaults = {
+      areas: { name: 'New area', style: 'plain' },
+      locations: { name: 'New location', area: $('#map-preview-area').value, x: 50, y: 50 },
+      routes: { from: '', to: '' },
+    };
+    draft.map[group][id] = defaults[group];
+    renderEditor();
+    refresh();
+    const card = document.querySelector(`[data-map-group="${group}"][data-map-id="${id}"]`);
+    card.querySelector('input, select').focus();
+  } else if (button.hasAttribute('data-remove-map')) {
+    const { mapGroup, mapId } = button.closest('[data-map-group]').dataset;
+    if (mapGroup === 'locations') {
+      if (!window.confirm('Remove this location and its routes and scene assignments from the draft?')) return;
+      for (const [id, route] of Object.entries(draft.map.routes)) {
+        if (route.from === mapId || route.to === mapId) delete draft.map.routes[id];
+      }
+      for (const [id, location] of Object.entries(draft.map.scenes)) {
+        if (location === mapId) delete draft.map.scenes[id];
+      }
+    }
+    delete draft.map[mapGroup][mapId];
+    renderEditor();
+    refresh();
+    document.querySelector(`[data-add-map="${mapGroup}"]`)?.focus();
+  } else if (sceneId) selectScene(sceneId);
   else if (clearEnding && Object.hasOwn(draft.scenes, clearEnding)) {
     draft.scenes[clearEnding].end = false;
     if (selected === clearEnding) {
@@ -328,6 +444,7 @@ document.addEventListener('click', event => {
   } else if (button.id === 'delete-scene') {
     if (fixedScenes.has(selected) || !window.confirm(`Delete “${scene.title}” from this draft? Links to it will need a new destination.`)) return;
     delete draft.scenes[selected];
+    delete draft.map.scenes[selected];
     selectScene('gate');
     refresh();
   } else if (button.id === 'add-choice') {
@@ -470,4 +587,5 @@ previewDialog.addEventListener('submit', event => {
 renderScenes();
 renderEditor();
 renderClues();
+renderMapEditor();
 renderIssues();

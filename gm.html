@@ -7,6 +7,7 @@
   <title>Game Master · The Hollow Lantern</title>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./gm.css">
+  <link rel="stylesheet" href="./map.css">
   <script type="module" src="./game/gm-entry.mjs"></script>
 </head>
 <body>
@@ -61,6 +62,20 @@
           <p>Grant clues through choices, or set two evidence clues to make a deduction players can connect in the journal.</p>
           <div id="clue-list"></div>
           <button type="button" class="gm-secondary" id="add-clue">Add clue</button>
+        </details>
+        <details class="panel workshop-details" id="map-panel">
+          <summary>Map workshop</summary>
+          <p>Place locations in an area, connect them with routes, then assign scenes to those locations in the scene editor.</p>
+          <div class="map-workshop-tools">
+            <label>Map preview area <select id="map-preview-area"></select></label>
+            <div id="map-preview"></div>
+            <div>
+              <button type="button" class="gm-secondary" data-add-map="areas">Add area</button>
+              <button type="button" class="gm-secondary" data-add-map="locations">Add location</button>
+              <button type="button" class="gm-secondary" data-add-map="routes">Add route</button>
+            </div>
+          </div>
+          <div id="map-editor"></div>
         </details>
         <details class="panel workshop-details" id="story-check">
           <summary>Story check <span id="issue-count"></span></summary>

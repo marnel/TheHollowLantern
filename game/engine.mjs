@@ -13,6 +13,7 @@ export function newGame(scene = 'gate', flags = []) {
   const state = {
     version: 1, scene, health: limits.health, mana: limits.mana, coins: 12,
     items: { tonic: 1, salt: 0 }, flags: Object.fromEntries(flags.map(flag => [flag, true])), journal: [], fight: null, dice: null,
+    visitedScenes: [scene],
   };
   if (scene === 'combat') startFight(state);
   return state;
@@ -26,6 +27,8 @@ export function decodeSave(raw, story = scenes) {
     || !inRange(state.coins, Number.MAX_SAFE_INTEGER)
     || !Object.keys(goods).every(item => inRange(state.items?.[item], Number.MAX_SAFE_INTEGER))
     || !state.flags || !Array.isArray(state.journal)
+    || (state.visitedScenes !== undefined && (!Array.isArray(state.visitedScenes)
+      || !state.visitedScenes.every(id => typeof id === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(id))))
     || !state.journal.every(entry => typeof entry === 'string')
     || (state.scene === 'combat' && (!inRange(state.fight?.health, bellwardenHealth) || state.fight.health === 0
       || !inRange(state.fight.turn, Number.MAX_SAFE_INTEGER) || typeof state.fight.log !== 'string'))
@@ -103,7 +106,7 @@ export function availableCombatMoves(state) {
   ];
 }
 
-function fightTurn(state, move) {
+function fightTurn(state, move, victoryTo) {
   const { fight } = state;
   const previousHealth = state.health;
   let damage = 0;
@@ -142,7 +145,7 @@ function fightTurn(state, move) {
   if (fight.health === 0) {
     state.coins += 5;
     state.fight = null;
-    state.scene = 'bell';
+    state.scene = victoryTo;
     record(state, 'victory', 'I broke the keeper’s shadow. He left five copper on the stairs and held the door for me.');
     return { message: 'The shadow dissolves. You gain 5 copper.', combat: { ...combat, outcome: 'victory' } };
   }
@@ -162,6 +165,7 @@ export function advance(current, event, random = Math.random, story = scenes, st
   const state = structuredClone(current);
   let message = '';
   let foundClue = false;
+  let combat;
   const reject = () => ({ state: current, message: '' });
   switch (event.type) {
     case 'choose': {
@@ -207,7 +211,8 @@ export function advance(current, event, random = Math.random, story = scenes, st
     }
     case 'combat': {
       if (state.scene !== 'combat' || !availableCombatMoves(state).some(move => move.id === event.move && !move.disabled)) return reject();
-      return { state, ...fightTurn(state, event.move) };
+      ({ message, combat } = fightTurn(state, event.move, story.combat.victoryTo || 'bell'));
+      break;
     }
     case 'heal':
       if (!state.items.tonic || state.health === limits.health || ['combat', 'fallen'].includes(state.scene) || story[state.scene].end) return reject();
@@ -218,5 +223,8 @@ export function advance(current, event, random = Math.random, story = scenes, st
     default:
       return reject();
   }
-  return { state, message, foundClue };
+  if (state.scene !== current.scene) {
+    state.visitedScenes = [...new Set([...(state.visitedScenes ?? []), current.scene, state.scene])];
+  }
+  return combat ? { state, message, combat } : { state, message, foundClue };
 }

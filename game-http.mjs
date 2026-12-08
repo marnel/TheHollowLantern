@@ -6,6 +6,7 @@ export const publicFiles = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
   ['/styles.css', 'text/css; charset=utf-8'],
   ['/battle.css', 'text/css; charset=utf-8'],
+  ['/map.css', 'text/css; charset=utf-8'],
   ['/assets/vesper-hollow.jpg', 'image/jpeg'],
   ['/assets/wanderer-battle.png', 'image/png'],
   ['/assets/bellwarden-battle.png', 'image/png'],
@@ -16,6 +17,8 @@ export const publicFiles = new Map([
   ['/game/draft.mjs', 'text/javascript; charset=utf-8'],
   ['/game/engine.mjs', 'text/javascript; charset=utf-8'],
   ['/game/lantern.mjs', 'text/javascript; charset=utf-8'],
+  ['/game/atlas.mjs', 'text/javascript; charset=utf-8'],
+  ['/game/map-view.mjs', 'text/javascript; charset=utf-8'],
   ['/game/story.mjs', 'text/javascript; charset=utf-8'],
 ]);
 const files = new Map([
