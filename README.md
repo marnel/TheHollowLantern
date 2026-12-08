@@ -58,6 +58,8 @@ The workshop autosaves one draft per browser and site address. Select **Publish 
 
 On Lantern Row, the lantern can show a memory of an earlier night. Pair the memory with Oona's ledger entry in the journal to open a conversation at the dice table. In Game Master, set a clue's two evidence sources to define a deduction and use the resulting clue as a choice requirement.
 
+At the dice table, stake two copper. Take four back on seven or higher, or take one back on a lower roll. You can also keep one die and reroll the other once for a seven-copper payout on nine or higher. The table shows the odds for each die before you choose. Your first double at the Lantern Row table can reveal the same clue as the lantern echo.
+
 Open **Map** during play to see the current location, explored stops, and known routes. The Bell Tower appears after you enter it. Map exploration is saved with story progress, and a clue can reveal a hidden landmark such as the Seventh Arch.
 
 In **Map workshop**, add an area, place locations using percentages across and down the map, and connect locations within an area. Set a reveal clue on a location or route when it should stay hidden until the clue is recorded. Then choose **Map location** in each scene that takes place there. Preview the layout in the workshop or use **Playtest scene** to check discovery from the player's perspective. **Publish story** saves map edits alongside the chapter.

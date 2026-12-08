@@ -4,6 +4,8 @@ import { checkDraft, clueLabels, createDraft, decodeDraft, decodeLiveStory, live
 import { animateBattleTurn, renderBattlefield } from './battle.mjs';
 import { mapForPlayer } from './atlas.mjs';
 import { renderPlayerMap } from './map-view.mjs';
+import { cashOut, diceResult, diceRules, winningFaces } from './dice.mjs';
+import { diceDoorLine } from './lantern.mjs';
 
 const story = document.querySelector('#story');
 const sidebar = document.querySelector('#sidebar');
@@ -135,7 +137,7 @@ function actionTile({ label, detail, glyph }, id, attribute, key, disabled = fal
   </button>`;
 }
 
-function encounter(scene) {
+function encounter(scene, diceMotion) {
   switch (scene.encounter) {
     case 'shop':
       return `<section class="encounter" aria-label="Shop">
@@ -145,14 +147,36 @@ function encounter(scene) {
         }, `buy-${id}`, `data-buy="${id}"`, null, state.coins < item.price)).join('')}
       </section>`;
     case 'dice': {
-      const total = (state.dice ?? []).reduce((sum, die) => sum + die, 0);
-      const previousRoll = total ? `Rolled ${total}. ${total >= 7 ? 'You received 4 copper.' : 'The boy kept your stake.'}` : 'Win on a total of seven or higher.';
+      const round = state.dice;
+      const pending = round?.payout === null;
+      const { stake, cashTarget, cashPrize, pressTarget, pressPrize, refund } = diceRules;
+      const hand = round?.faces ?? [1, 1];
       return `<section class="encounter dice-table" aria-label="Dice table">
-        <div class="dice${chapterMessage ? ' rolled' : ''}" role="img" aria-label="${state.dice ? `Dice show ${state.dice.join(' and ')}` : 'Ready to roll'}">
-          ${(state.dice ?? [1, 1]).map(die => `<span aria-hidden="true">${diceFaces[die - 1]}</span>`).join('')}
+        <div class="dice" role="img" aria-label="${round ? `Dice show ${hand.join(' and ')}` : 'Ready to roll'}">
+          ${hand.map((face, index) => {
+            const rolled = diceMotion === 'roll' || (diceMotion === 'press-dice' && index !== round.kept);
+            return `<span aria-hidden="true" class="${rolled ? 'rolled' : ''}${index === round?.kept ? ' kept' : ''}">${diceFaces[face - 1]}</span>`;
+          }).join('')}
         </div>
-        <p>${escape(chapterMessage || previousRoll)}</p>
-        <button class="primary" id="roll" data-roll ${state.coins < 2 ? 'disabled' : ''}>Roll for 2 copper</button>
+        <p class="dice-status">${round ? diceResult(round) : `Roll ${cashTarget} or higher to collect ${cashPrize} copper.`}</p>
+        ${round?.overheard ? `<p class="dice-story">${escape(diceDoorLine)}</p>` : ''}
+        ${pending ? `
+          <button type="button" class="primary" id="cash-dice" data-dice-action="cash-out">${cashOut(round) === refund
+            ? `Take ${refund} copper back` : `Collect ${cashPrize} copper`}</button>
+          <div class="dice-press" role="group" aria-label="Press your luck">
+            <p>Keep one die and reroll the other. Make ${pressTarget} or higher to collect ${pressPrize} copper. Miss and lose the stake.</p>
+            <div class="dice-keep">
+              ${hand.map((face, index) => {
+                const wins = winningFaces(face);
+                return `<button type="button" class="primary" id="keep-die-${index}" data-dice-action="press-dice" data-keep="${index}"${wins ? '' : ' disabled'}>
+                  <strong>Keep ${index === 0 ? 'left' : 'right'} die (${face})</strong>
+                  <span>${wins} in 6 chance</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>` : `<button type="button" class="primary" id="roll" data-dice-action="roll"${state.coins < stake ? ' disabled' : ''}>
+            ${round ? 'Roll again' : 'Roll'} for ${stake} copper</button>
+            ${state.coins < stake ? `<p>You need ${stake} copper to play.</p>` : ''}`}
       </section>`;
     }
     case 'combat': {
@@ -170,7 +194,7 @@ function encounter(scene) {
   }
 }
 
-function renderStory() {
+function renderStory(diceMotion) {
   const scene = activeScenes[state.scene];
   const choices = choicesFor(state, activeScenes);
   story.innerHTML = `<header class="scene-hero ${Object.hasOwn(moods, scene.mood) ? scene.mood : 'town'}${scene.encounter === 'combat' ? ' battle-scene-hero' : ''}">
@@ -178,7 +202,7 @@ function renderStory() {
     <h1 id="scene-title" tabindex="-1">${escape(scene.title)}</h1></div></header>
     <div class="scene-body">
       <div class="prose">${scene.paragraphs.map(paragraph => `<p>${escape(paragraph)}</p>`).join('')}</div>
-      ${encounter(scene)}
+      ${encounter(scene, diceMotion)}
       ${chapterMessage && !['combat', 'dice'].includes(scene.encounter) ? `<p class="feedback">${escape(chapterMessage)}</p>` : ''}
       ${chapterClueFound ? '<button type="button" class="gm-link" data-open-evidence>Open journal</button>' : ''}
       ${choices.length ? `<section class="choice-list" aria-labelledby="choice-heading"><h2 id="choice-heading" class="eyebrow">WHAT DO YOU DO?</h2>
@@ -267,8 +291,8 @@ function showDialog(view) {
   else overlay.querySelector('.close').focus();
 }
 
-function draw() {
-  renderStory();
+function draw(diceMotion) {
+  renderStory(diceMotion);
   renderSidebar();
   if (overlay.open) renderDialog();
 }
@@ -302,7 +326,7 @@ async function dispatch(event, buttonId) {
     }
   }
   announcer.textContent = result.message;
-  draw();
+  draw(event.type);
   if (previous !== state.scene) {
     focusScene();
   } else if (buttonId) {
@@ -322,7 +346,7 @@ document.addEventListener('click', event => {
   if (resolvingBattle || (previewRequested && !playtest)) return;
   const button = event.target.closest('button');
   if (!button) return;
-  const { view, choice, buy, move } = button.dataset;
+  const { view, choice, buy, move, diceAction } = button.dataset;
   if (view === 'story') {
     if (overlay.open) overlay.close();
     focusScene();
@@ -337,7 +361,7 @@ document.addEventListener('click', event => {
   else if (choice !== undefined) dispatch({ type: 'choose', index: Number(choice) }, button.id);
   else if (buy) dispatch({ type: 'buy', item: buy }, button.id);
   else if (move) dispatch({ type: 'combat', move }, button.id);
-  else if (button.hasAttribute('data-roll')) dispatch({ type: 'roll' }, button.id);
+  else if (diceAction) dispatch({ type: diceAction, keep: Number(button.dataset.keep) }, button.id);
   else if (button.hasAttribute('data-heal')) dispatch({ type: 'heal' }, button.id);
   else if (button.hasAttribute('data-reset')) showDialog('reset');
   else if (button.hasAttribute('data-confirm-reset')) {

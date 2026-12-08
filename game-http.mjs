@@ -14,6 +14,7 @@ export const publicFiles = new Map([
   ['/assets/bellwarden-strike.png', 'image/png'],
   ['/game/app.mjs', 'text/javascript; charset=utf-8'],
   ['/game/battle.mjs', 'text/javascript; charset=utf-8'],
+  ['/game/dice.mjs', 'text/javascript; charset=utf-8'],
   ['/game/draft.mjs', 'text/javascript; charset=utf-8'],
   ['/game/engine.mjs', 'text/javascript; charset=utf-8'],
   ['/game/lantern.mjs', 'text/javascript; charset=utf-8'],

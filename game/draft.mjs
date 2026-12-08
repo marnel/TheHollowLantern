@@ -1,6 +1,6 @@
 import { storyEffects, storyFlags } from './engine.mjs';
 import * as bundledStory from './story.mjs';
-import { addLanternPrototype } from './lantern.mjs';
+import { addLanternPrototype, updateDiceStory } from './lantern.mjs';
 import { addOpeningMap, mapStyles } from './atlas.mjs';
 
 const { chapterVersion = 1, clues, goods, scenes } = bundledStory;
@@ -16,10 +16,14 @@ export function isStoryRevision(value) {
 }
 
 export function createDraft() {
-  return addOpeningMap(addLanternPrototype({
+  return prepareDraft({
     version: chapterVersion, scenes: structuredClone(scenes), clues: structuredClone(clues),
     map: structuredClone(bundledStory.atlas),
-  }));
+  });
+}
+
+function prepareDraft(draft) {
+  return addOpeningMap(updateDiceStory(addLanternPrototype(draft)));
 }
 
 export function decodeDraft(raw) {
@@ -54,7 +58,7 @@ export function decodeDraft(raw) {
     || !collection(map.scenes, id))) {
     throw new Error('Choose a valid Hollow Lantern map.');
   }
-  return addOpeningMap(addLanternPrototype(draft));
+  return prepareDraft(draft);
 }
 
 export function decodeLiveStory(raw) {

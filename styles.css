@@ -132,17 +132,24 @@ meter::-moz-meter-bar { border-radius: 9px; background: var(--fill); }
 .quest-card p { margin-top: 6px; }
 
 .encounter { margin-top: 20px; padding: 15px; border: 1px solid var(--line); border-radius: 9px; background: #15131e; }
-.dice-table { text-align: center; }
+.dice-table { text-align: center; background: radial-gradient(ellipse at 50% 0, #2d223b, #15131e 72%); }
 .dice { display: flex; justify-content: center; gap: 14px; font-size: 3.1rem; line-height: 1; color: #e4caff; }
 .dice span { font-family: 'Segoe UI Symbol', 'DejaVu Sans', sans-serif; text-shadow: 0 0 14px #8e59c781; }
-.dice.rolled span { animation: roll .32s ease-out both; }
-.dice.rolled span:nth-child(2) { animation-delay: .035s; }
+.dice .kept { color: #edbd74; }
+.dice .rolled { animation: roll .32s ease-out both; }
+.dice .rolled:nth-child(2) { animation-delay: .035s; }
 @keyframes roll {
   from { transform: translateY(-9px) rotate(-32deg); }
   65% { transform: translateY(2px) rotate(9deg); }
   to { transform: translateY(0) rotate(0); }
 }
 .dice-table p, .intent, .combat-log, .feedback { color: var(--body); font-size: .9rem; line-height: 1.55; margin: 10px 0; }
+.dice-table .dice-status { color: var(--ink); font-weight: 650; }
+.dice-table .dice-story { color: #edcf9e; font-family: var(--serif); font-size: 1.05rem; }
+.dice-press { border-top: 1px solid var(--line); margin-top: 14px; }
+.dice-keep { display: grid; max-width: 420px; margin: auto; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dice-keep button { display: grid; justify-items: center; gap: 4px; }
+.dice-keep button span { color: var(--quiet); font-size: .8rem; }
 .intent { color: #f3a5b5; }
 .moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .moves .choice { margin: 0; }

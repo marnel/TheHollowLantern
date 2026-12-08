@@ -1,3 +1,5 @@
+import { diceParagraph } from './lantern.mjs';
+
 export const goods = {
   tonic: { name: 'Redroot tonic', detail: 'Restores up to 12 health.', price: 5, glyph: '♥' },
   salt: { name: 'Bell salt', detail: 'Disrupts the bellwarden for one turn per pinch.', price: 4, glyph: '✧' },
@@ -54,7 +56,7 @@ export const scenes = {
   },
   dice: {
     title: 'A Game of Lanterns', place: 'Lantern Row', mood: 'town', encounter: 'dice',
-    paragraphs: ['A boy empties a pair of bone dice into your palm. “Two copper to roll. Throw seven or higher and I’ll give you four back. If you hear your name on the dice, keep it to yourself.”'],
+    paragraphs: [diceParagraph],
     choices: [{ label: 'Leave the table', to: 'market', glyph: '✧' }],
   },
   square: {

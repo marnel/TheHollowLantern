@@ -1,9 +1,29 @@
 const echo = 'lantern-till-echo';
 const ledger = 'lantern-debt-ledger';
 const confession = 'lantern-debt-story';
-const coin = 'lantern-echo-coin';
+export const diceCoinClue = 'lantern-echo-coin';
+export const diceDoorLine = 'The boy slides a notched copper aside. “One for the door,” he whispers.';
+const coin = diceCoinClue;
 const entry = 'lantern-ledger-entry';
 const connection = 'lantern-coin-debt';
+const oldCoinJournal = 'The lantern showed the dice boy putting a notched copper in Oona’s till. He whispered, “One for the door.”';
+const coinJournal = 'The dice boy sets aside a notched copper. “One for the door,” he whispers.';
+const oldDiceParagraph = 'A boy empties a pair of bone dice into your palm. “Two copper to roll. Throw seven or higher and I’ll give you four back. If you hear your name on the dice, keep it to yourself.”';
+export const diceParagraph = 'A boy empties a pair of bone dice into your palm. “Two copper to roll. Seven gets you four back. Or keep one die and throw the other again. Make nine that way and I’ll pay you seven.” He closes your fingers around the dice. “If you hear your name on them, keep it to yourself.”';
+
+export function updateDiceStory(draft) {
+  const scene = draft.scenes.dice;
+  const clue = draft.clues[coin];
+  if (scene?.encounter === 'dice' && scene.paragraphs.includes(oldDiceParagraph)) {
+    draft = { ...draft, scenes: { ...draft.scenes, dice: {
+      ...scene, paragraphs: scene.paragraphs.map(paragraph => paragraph === oldDiceParagraph ? diceParagraph : paragraph),
+    } } };
+  }
+  if (clue?.journal === oldCoinJournal) {
+    draft = { ...draft, clues: { ...draft.clues, [coin]: { ...clue, journal: coinJournal } } };
+  }
+  return draft;
+}
 
 // Bring the optional Lantern Row encounter into older drafts without replacing authored scenes.
 export function addLanternPrototype(draft) {
@@ -61,7 +81,7 @@ export function addLanternPrototype(draft) {
     },
     clues: {
       ...clues,
-      [coin]: { name: 'A notched copper', journal: 'The lantern showed the dice boy putting a notched copper in Oona’s till. He whispered, “One for the door.”' },
+      [coin]: { name: 'A notched copper', journal: coinJournal },
       [entry]: { name: 'Oona’s ledger', journal: 'Oona recorded a copper with a marked rim every night. The payments sit under a name beginning with M.' },
       [connection]: {
         name: 'A debt paid every night',

@@ -1,4 +1,6 @@
 import { clues, goods, scenes } from './story.mjs';
+import { cashOut, diceResult, diceRules, diceTotal, isDiceRound, winningFaces } from './dice.mjs';
+import { diceCoinClue, diceDoorLine } from './lantern.mjs';
 
 export const limits = { health: 30, mana: 16 };
 export const bellwardenHealth = 30;
@@ -32,9 +34,17 @@ export function decodeSave(raw, story = scenes) {
     || !state.journal.every(entry => typeof entry === 'string')
     || (state.scene === 'combat' && (!inRange(state.fight?.health, bellwardenHealth) || state.fight.health === 0
       || !inRange(state.fight.turn, Number.MAX_SAFE_INTEGER) || typeof state.fight.log !== 'string'))
-    || (state.dice !== null && (!Array.isArray(state.dice) || state.dice.length !== 2
-      || !state.dice.every(die => inRange(die, 6) && die >= 1)))) {
+    || (state.diceDoorHeard !== undefined && typeof state.diceDoorHeard !== 'boolean')
+    || (state.dice !== null && !(Array.isArray(state.dice)
+      ? state.dice.length === 2 && state.dice.every(die => inRange(die, 6) && die >= 1)
+      : isDiceRound(state.dice)))) {
     throw new Error('Invalid game save');
+  }
+  // Legacy dice were already paid out. If an update removes the table, return an unsettled stake.
+  if (Array.isArray(state.dice)) state.dice = null;
+  if (story[state.scene]?.encounter !== 'dice' || story[state.scene]?.end) {
+    if (state.dice?.payout === null) state.coins += diceRules.stake;
+    state.dice = null;
   }
   if (!Object.hasOwn(story, state.scene)) {
     return { ...state, scene: 'gate', health: state.health || limits.health, fight: null, dice: null };
@@ -43,6 +53,7 @@ export function decodeSave(raw, story = scenes) {
 }
 
 export function choicesFor(state, story = scenes) {
+  if (story[state.scene].encounter === 'dice' && state.dice?.payout === null) return [];
   return (story[state.scene].choices ?? []).filter(choice =>
     !choice.requires || knowsClue(state, choice.requires));
 }
@@ -60,6 +71,15 @@ export function attackIntent(turn) {
 function record(state, flag, entry) {
   if (!state.flags[flag]) state.journal.push(entry);
   state.flags[flag] = true;
+}
+
+function noticeDoubles(state, storyClues) {
+  if (state.scene !== 'dice' || state.diceDoorHeard || state.dice.faces[0] !== state.dice.faces[1]) return false;
+  state.diceDoorHeard = true;
+  state.dice.overheard = true;
+  if (Object.hasOwn(storyClues, diceCoinClue)) record(state, diceCoinClue, diceDoorLine);
+  else state.journal.push(diceDoorLine);
+  return true;
 }
 
 const choiceActions = {
@@ -201,12 +221,32 @@ export function advance(current, event, random = Math.random, story = scenes, st
       message = `Purchased ${item.name.toLowerCase()}.`;
       break;
     }
-    case 'roll': {
-      if (story[state.scene].encounter !== 'dice' || state.coins < 2) return reject();
-      state.dice = Array.from({ length: 2 }, () => 1 + Math.floor(random() * 6));
-      const total = state.dice[0] + state.dice[1];
-      state.coins += total >= 7 ? 2 : -2;
-      message = `Rolled ${total}. ${total >= 7 ? 'You receive 4 copper.' : 'The boy keeps your stake.'}`;
+    case 'roll':
+    case 'cash-out':
+    case 'press-dice': {
+      if (story[state.scene].encounter !== 'dice' || story[state.scene].end) return reject();
+      const pending = state.dice?.payout === null;
+      const roll = () => 1 + Math.floor(random() * 6);
+      if (event.type === 'roll') {
+        if (pending || state.coins < diceRules.stake) return reject();
+        state.coins -= diceRules.stake;
+        state.dice = { faces: [roll(), roll()], payout: null, kept: null, overheard: false };
+        foundClue = noticeDoubles(state, storyClues);
+      } else {
+        if (!pending) return reject();
+        if (event.type === 'cash-out') {
+          state.dice.payout = cashOut(state.dice);
+        } else {
+          const { keep } = event;
+          if (![0, 1].includes(keep) || !winningFaces(state.dice.faces[keep])) return reject();
+          state.dice.kept = keep;
+          state.dice.faces[1 - keep] = roll();
+          state.dice.payout = diceTotal(state.dice) >= diceRules.pressTarget ? diceRules.pressPrize : 0;
+          foundClue = noticeDoubles(state, storyClues);
+        }
+        state.coins += state.dice.payout;
+      }
+      message = diceResult(state.dice) + (foundClue ? ` ${diceDoorLine}` : '');
       break;
     }
     case 'combat': {
@@ -224,6 +264,7 @@ export function advance(current, event, random = Math.random, story = scenes, st
       return reject();
   }
   if (state.scene !== current.scene) {
+    state.dice = null;
     state.visitedScenes = [...new Set([...(state.visitedScenes ?? []), current.scene, state.scene])];
   }
   return combat ? { state, message, combat } : { state, message, foundClue };
