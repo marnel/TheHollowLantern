@@ -3,10 +3,10 @@ import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { createGameMasterAuth } from '../gm-auth.mjs';
 
-async function send(auth, path, { cookie, password, method = password === undefined ? 'GET' : 'POST' } = {}) {
+async function send(auth, path, { cookie, password, headers = {}, method = password === undefined ? 'GET' : 'POST' } = {}) {
   const form = password === undefined ? [] : [Buffer.from(new URLSearchParams({ password }).toString())];
   const request = Object.assign(Readable.from(form), {
-    method, headers: { cookie }, socket: { remoteAddress: '127.0.0.1' },
+    method, headers: { cookie, ...headers }, socket: { remoteAddress: '127.0.0.1' },
   });
   const result = { headers: {} };
   const response = {
@@ -45,6 +45,22 @@ test('Game Master requires a valid session, even when the editor and entry scrip
 
   assert.equal((await send(auth, '/gm-logout', { cookie, method: 'POST' })).status, 303);
   assert.equal((await send(auth, '/gm-session', { cookie })).status, 401);
+});
+
+test('The sign-out button expires the cookie, revokes the session and can retry safely', async () => {
+  const auth = createGameMasterAuth({ password: 'test-only-password' });
+  const login = await send(auth, '/gm.html', { password: 'test-only-password' });
+  const cookie = login.headers['Set-Cookie'].split(';')[0];
+  const request = { cookie, method: 'POST', headers: { 'x-hollow-lantern-request': 'sign-out' } };
+
+  assert.equal((await send(auth, '/gm-session', { cookie })).status, 204);
+  const logout = await send(auth, '/gm-logout', request);
+  assert.equal(logout.status, 204);
+  assert.equal(logout.headers['X-Hollow-Lantern-Signed-Out'], 'yes');
+  assert.match(logout.headers['Set-Cookie'], /Max-Age=0/);
+  assert.equal((await send(auth, '/gm-session', { cookie })).status, 401);
+  assert.equal((await send(auth, '/index.html?playtest', { cookie })).headers.Location, '/gm.html');
+  assert.equal((await send(auth, '/gm-logout', request)).status, 204);
 });
 
 test('A missing password locks the editor while leaving the game available', async () => {

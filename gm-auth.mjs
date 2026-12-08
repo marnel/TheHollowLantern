@@ -98,7 +98,12 @@ export function createGameMasterAuth({ password, secureCookie = false }) {
       }
       if (logout) {
         sessions.delete(tokenFrom(request));
-        reply(request, response, 303, { Location: '/', 'Set-Cookie': cookie('', 0) });
+        const expiredCookie = { 'Set-Cookie': cookie('', 0) };
+        if (request.headers['x-hollow-lantern-request'] === 'sign-out') {
+          reply(request, response, 204, { ...expiredCookie, 'X-Hollow-Lantern-Signed-Out': 'yes' });
+        } else {
+          reply(request, response, 303, { ...expiredCookie, Location: '/' });
+        }
         return true;
       }
       if (!configured) {

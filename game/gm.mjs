@@ -15,12 +15,37 @@ const previewDialog = $('#playtest-dialog');
 window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload();
 });
-$('#gm-sign-out').addEventListener('submit', () => {
+$('#gm-sign-out').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  notify('');
+
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST',
+      headers: { 'X-Hollow-Lantern-Request': 'sign-out' },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.status !== 204 || response.headers.get('X-Hollow-Lantern-Signed-Out') !== 'yes') {
+      throw new Error('Sign-out was not confirmed');
+    }
+  } catch {
+    button.disabled = false;
+    notify('The server could not confirm sign-out. Try again.');
+    return;
+  }
+
   try {
     sessionStorage.removeItem(previewKey);
   } catch {
-    // The server still ends the sign-in session if browser storage is unavailable.
+    // The server has already ended the sign-in session.
   }
+  location.replace('./index.html');
 });
 
 let draft = createDraft();
