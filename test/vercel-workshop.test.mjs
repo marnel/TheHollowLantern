@@ -5,6 +5,7 @@ import { publicFiles } from '../game-http.mjs';
 import { isGameMasterPath } from '../gm-auth.mjs';
 import { createDraft } from '../game/draft.mjs';
 import { decodeSave, newGame } from '../game/engine.mjs';
+import { storyResponse } from '../story-publishing.mjs';
 
 test('Vercel routes the protected workshop to the function and leaves it out of the static build', async () => {
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
@@ -113,4 +114,10 @@ test('Saved progress can resume in an authored scene and keeps supplies if that 
   assert.equal(decodeSave(encoded, draft.scenes).scene, 'authored-inn');
   delete draft.scenes['authored-inn'];
   assert.deepEqual(decodeSave(encoded, draft.scenes), { ...saved, scene: 'gate' });
+});
+
+test('An unavailable story store is distinguishable from an unpublished story', async () => {
+  const request = new Request('https://lantern.example/story.json');
+  assert.equal((await storyResponse(request, '/story.json', null)).status, 503);
+  assert.equal((await (await storyResponse(request, '/story.json', { readStory: () => null })).json()).revision, null);
 });
